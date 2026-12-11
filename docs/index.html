@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Skybloom</title>
+    <meta name="theme-color" content="#043b40" />
+    <link rel="preload" as="image" href="./orchard.webp" />
+    <script type="module" crossorigin src="./assets/index-K7COZ1a5.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CTsk5WKG.css">
+  </head>
+  <body>
+    <div id="app">
+      <div id="game" hidden>
+        <canvas id="world"></canvas><canvas id="fx"></canvas>
+        <div id="status">
+          <span id="myname"></span>
+          <div class="bar"><i id="hp"></i></div>
+          <small id="health"></small>
+          <div id="party"></div>
+        </div>
+        <div id="objective"></div>
+        <div id="tip"></div>
+        <button id="pause" class="small">Menu</button>
+        <div id="touch">
+          <div id="moveZone">
+            <div class="stick" id="left"><b></b></div>
+          </div>
+          <div class="stick" id="right"><b></b></div>
+          <button id="dash">Dash</button><button id="seed">Seed</button
+          ><button id="revive" hidden>Revive</button>
+        </div>
+        <div id="keys"></div>
+      </div>
+      <div id="home">
+        <div id="petals"></div>
+        <div id="landing">
+          <div class="brand">
+            <h1>Skybloom</h1>
+            <svg viewBox="0 0 100 80" class="sprout" aria-hidden="true">
+              <path
+                d="M44 79 Q54 48 79 27"
+                fill="none"
+                stroke="#133e36"
+                stroke-width="10"
+              />
+              <path
+                d="M47 49 Q39 18 96 5 Q90 54 47 49 M39 59 Q13 64 4 24 Q43 27 39 59"
+                fill="#99d74b"
+                stroke="#164434"
+                stroke-width="5"
+              />
+              <path
+                d="M45 75 Q50 40 82 21 M42 64 L17 37"
+                stroke="#ecf984"
+                stroke-width="4"
+                fill="none"
+              />
+            </svg>
+            <svg class="rule" viewBox="0 0 360 30" aria-hidden="true">
+              <g fill="#ffdc83">
+                <path
+                  d="M0 15 Q75 12 150 14 L158 15 150 16 Q75 18 0 15 M360 15 Q285 12 210 14 L202 15 210 16 Q285 18 360 15"
+                />
+                <path
+                  d="M180 1 Q182 13 191 15 Q182 17 180 29 Q178 17 169 15 Q178 13 180 1 M163 11 L167 15 163 19 159 15 M197 11 L201 15 197 19 193 15"
+                />
+              </g>
+            </svg>
+          </div>
+          <nav>
+            <button id="solo" class="gold">Play Solo</button
+            ><button id="create">Create Room</button
+            ><button id="join">Join Room</button>
+          </nav>
+        </div>
+        <div id="tools">
+          <button id="guide" class="small">How to play</button
+          ><button id="prefs" class="small">Settings</button>
+        </div>
+        <small id="version">v0.1</small>
+      </div>
+      <div id="shade" hidden>
+        <section id="dialog" role="dialog" aria-modal="true"></section>
+      </div>
+      <div id="rotate">Turn your phone sideways to play</div>
+    </div>
+  </body>
+</html>
