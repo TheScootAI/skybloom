@@ -22,7 +22,7 @@ The Settings menu shows whether Three.js is using WebGL 2 or the software render
 
 On GitHub Pages, choose Create Room. Share the five-character code with friends privately. Everyone joins before the host selects Start. Keep the host tab open and in the foreground. Closing it ends the room.
 
-This static build runs the simulation in the host browser. PeerJS Cloud handles signaling, then WebRTC data connections carry player inputs and snapshots. Only play with people you trust. Direct connections can expose network addresses to peers and may fail on restricted networks. Solo runs locally without signaling. Supply a secure WebSocket server URL through VITE_ROOM_URL at build time to use the dedicated protocol instead.
+This static build runs the simulation in the host browser. Other tabs in the same browser connect over BroadcastChannel. For separate devices, PeerJS Cloud handles signaling, then WebRTC data connections carry player inputs and snapshots. Only play with people you trust. Direct connections can expose network addresses to peers and may fail on restricted networks. Solo runs locally without signaling. Supply a secure WebSocket server URL through VITE_ROOM_URL at build time to use the dedicated protocol instead.
 
 ## Local development
 
