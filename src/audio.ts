@@ -297,8 +297,8 @@ export class Soundscape {
     );
     if (p.walk && p.hp && !p.rush && g.time >= this.stepAt) {
       this.stepAt = g.time + 0.265;
-      this.play("wood", g.time % 1 < 0.5 ? 249 : 290, 0.106, 0.097, 0, 0.53);
-      this.play("air", 610, 0.064, 0.114);
+      this.play("wood", g.time % 1 < 0.5 ? 249 : 290, 0.053, 0.097, 0, 0.53);
+      this.play("air", 610, 0.032, 0.114);
     }
     if (p.hp < this.hp) {
       this.play("wood", 330, 0.34, 0.3, 0, 0.33);
