@@ -1,4 +1,4 @@
-import type { Game, V } from "./game";
+import { slots, type Game, type V } from "./game";
 import {
   trails,
   shrines,
@@ -86,9 +86,7 @@ export function drawMap(
   treasure.forEach((pt, i) => {
     if (g.found.includes(i)) dot(pt, "#ffc75e", 6);
   });
-  shrines.forEach((pt, i) =>
-    dot(pt, (i ? me.charm : me.perk) ? "#85efd5" : "#ffe76a", 9),
-  );
+  shrines.forEach((pt, i) => dot(pt, me[slots[i]] ? "#85efd5" : "#ffe76a", 9));
   dot(bossHome, g.cleared ? "#85efd5" : "#ff8077", 10);
   dot(queenHome, g.cleared ? "#ff8077" : "#9483b4", 10);
   for (const p of g.players)
@@ -98,7 +96,7 @@ export function drawMap(
       p === me ? 10 : 8,
     );
   if (full) {
-    c.font = "800 19px Nunito";
+    c.font = "800 21px Nunito";
     c.textAlign = "center";
     c.lineWidth = 5;
     c.strokeStyle = "#122c3c";
@@ -107,7 +105,7 @@ export function drawMap(
       ...shrines,
       queenHome,
       bossHome,
-      { name: "Glowveil Grove", x: 0, y: -217 },
+
       { name: "Windmill Vale", x: 1, y: -73 },
       { name: "Start", x: 0, y: 3 },
     ]) {

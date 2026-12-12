@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { type Game, type V } from "./game";
 import {
   scenery,
+  bounds,
   nearby,
   shrines,
   treasure,
@@ -244,15 +245,16 @@ function collapse(g: Game) {
   return Math.max(0, 1 + 0.08 * Math.sin(34 * t) - Math.pow(t / 1.04, 3));
 }
 const landWidth = 112,
-  landHeight = 312,
-  landTop = -286;
+  landTop = bounds.top - 16,
+  landHeight = 26 - landTop,
+  pixels = 14;
 function paintLand() {
   seed = 63;
   const tile = document.createElement("canvas");
-  tile.width = landWidth * 16;
-  tile.height = landHeight * 16;
+  tile.width = landWidth * pixels;
+  tile.height = landHeight * pixels;
   const ctx = tile.getContext("2d")!;
-  ctx.scale(16, 16);
+  ctx.scale(pixels, pixels);
   ctx.translate(landWidth / 2, -landTop);
   const grass = ctx.createLinearGradient(0, 0, 0, -185);
   [
@@ -266,10 +268,17 @@ function paintLand() {
   ].forEach((color, i) => grass.addColorStop(i / 6, color));
   ctx.fillStyle = grass;
   ctx.fillRect(-56, landTop, 112, landHeight);
-  const lunar = ctx.createLinearGradient(0, -183, 0, -257);
-  ["#463965", "#357b86", "#397f98", "#563d81"].forEach((v, i) =>
-    lunar.addColorStop(i / 3, v),
-  );
+  const lunar = ctx.createLinearGradient(0, -183, 0, queenHome.y);
+  [
+    "#463965",
+    "#357b86",
+    "#47896b",
+    "#649f57",
+    "#c78a51",
+    "#ad6c50",
+    "#5c7c9c",
+    "#563d81",
+  ].forEach((v, i) => lunar.addColorStop(i / 7, v));
   ctx.fillStyle = lunar;
   ctx.fillRect(-56, landTop, 112, -183 - landTop);
   const dot = (
@@ -300,7 +309,7 @@ function paintLand() {
   // Larger pools of warm and cool light break up the meadow between clusters.
   for (let j = 0; j < 1400; j++) {
     const x = random() * 96 - 48,
-      y = random() * 298 - 280,
+      y = random() * (landHeight - 14) + landTop + 6,
       r = 1 + random() * 3.5;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     const hue = j % 2 ? "#fff388" : "#01605a";
@@ -394,7 +403,7 @@ function paintLand() {
   });
   for (let j = 0; j < 27000; j++) {
     const x = random() * 94 - 47,
-      y = random() * 292 - 277;
+      y = random() * (landHeight - 20) + landTop + 9;
     if (nearPath(x, y, 1.52)) continue;
     if (j % 3 === 0) {
       for (let i = 0; i < 8; i++) {
@@ -451,6 +460,26 @@ function paintLand() {
       r,
       pt === bossHome || pt === queenHome ? "#37345db5" : "#fae6a8bc",
     );
+    if (r < 5 && pt.y < -190) {
+      const hue = ["#86fff5", "#cbff7e", "#ffbe50", "#cdaaff"][
+        shrines.indexOf(pt) - 2
+      ];
+      dot(pt.x, pt.y, 2.42, 2.42, "#244362");
+      dot(pt.x, pt.y, 2.24, 2.24, hue);
+      dot(pt.x, pt.y, 2.11, 2.11, "#187782");
+      dot(pt.x, pt.y, 1.73, 1.73, "#245278");
+      for (let i = 0; i < 20; i++) {
+        const a = (tau * i) / 20;
+        dot(
+          pt.x + 2.38 * Math.sin(a),
+          pt.y + 2.38 * Math.cos(a),
+          0.31,
+          0.19,
+          i % 2 ? hue : "#fff0bc",
+          -a,
+        );
+      }
+    }
     for (const rad of [r, r - 0.23, r * 0.51]) {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, rad, 0, tau);
@@ -501,8 +530,8 @@ function paintLand() {
   }
   const boundary = [
     { x: -39, y: 10 },
-    { x: -39, y: -270 },
-    { x: 39, y: -270 },
+    { x: -39, y: bounds.top },
+    { x: 39, y: bounds.top },
     { x: 39, y: 10 },
     { x: -39, y: 10 },
   ];
@@ -1141,10 +1170,10 @@ export class Software {
       height = c.canvas.height / c.getTransform().d;
     c.drawImage(
       this.island,
-      (landWidth * 0.5 - x / k) * 16,
-      (-landTop - y / k / sn) * 16,
-      (width / k) * 16,
-      (height / k / sn) * 16,
+      (landWidth * 0.5 - x / k) * pixels,
+      (-landTop - y / k / sn) * pixels,
+      (width / k) * pixels,
+      (height / k / sn) * pixels,
       0,
       0,
       width,

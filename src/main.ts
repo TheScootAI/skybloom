@@ -1,6 +1,6 @@
 import { Soundscape } from "./audio";
 import { drawMap } from "./map";
-import { queenHome, bossHome, shrines, place } from "./land";
+import { treasure, shrines, place } from "./land";
 import "./style.css";
 import {
   game,
@@ -11,6 +11,8 @@ import {
   B,
   rewards,
   rewardKey,
+  slots,
+  goalFor,
   choose,
   type Game,
 } from "./game";
@@ -140,7 +142,7 @@ function error(msg: string) {
 function guide() {
   show(
     "guide",
-    '<h2>How to play</h2><p>Follow the golden trail north through Crownroot Hollow. Defeat Crownroot to open Glowveil Grove, then find Vespera in the Lunar Court. Explore side paths for five star caches. Visit Petal Shrine and Moonwell in either order for upgrades. Tap the minimap to see the whole valley.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
+    '<h2>How to play</h2><p>Follow the golden trail north through Crownroot Hollow. Defeat Crownroot to open Glowveil Grove, then follow the golden trail to Vespera. Walk into the six glowing circles for upgrades. Explore side paths for eight star caches. Tap the minimap to see the whole valley.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
       btn("back", "Got it", "gold"),
     true,
   );
@@ -177,7 +179,7 @@ function settings(play = false) {
             "Joysticks   ·   " + (largeSticks ? "Large" : "Standard"),
           )
         : "") +
-      (play && g.players.some((p) => p.id === id && (p.perk || p.charm))
+      (play && g.players.some((p) => p.id === id && slots.some((key) => p[key]))
         ? '<small id="loadout"></small>'
         : "") +
       (play
@@ -235,11 +237,9 @@ function settings(play = false) {
       settings(play);
     });
   const current = g.players.find((p) => p.id === id);
-  if (play && current && (current.perk || current.charm))
-    el("loadout").textContent = [
-      rewards[0][current.perk - 1]?.[0],
-      rewards[1][current.charm - 1]?.[0],
-    ]
+  if (play && current && slots.some((key) => current[key]))
+    el("loadout").textContent = slots
+      .map((key, i) => rewards[i][current[key] - 1]?.[0])
       .filter(Boolean)
       .join(" · ");
   if (play) bind("quit", home);
@@ -402,9 +402,16 @@ function syncUI() {
       show(
         "pick",
         "<small>" +
-          (g.stage === 0 ? "Petal Shrine" : "Moonwell") +
+          shrines[g.stage].name +
           "</small><h2>" +
-          (g.stage === 0 ? "Choose a blessing" : "Choose a charm") +
+          [
+            "Choose a blessing",
+            "Choose a charm",
+            "Choose a gift",
+            "Choose a skill",
+            "Choose a spark",
+            "Choose a star",
+          ][g.stage] +
           '</h2><p id="wait"></p><div class="perks">' +
           perks
             .map((n, i) => btn("perk" + i, n[0] + "<span>" + n[1] + "</span>"))
@@ -434,7 +441,9 @@ function syncUI() {
           g.team +
           " shared · " +
           g.found.length +
-          "/5 caches</p><div id='recap'></div>" +
+          "/" +
+          treasure.length +
+          " caches</p><div id='recap'></div>" +
           (leader
             ? btn("retry", win ? "Play again" : "Try again", "gold")
             : "<p>Waiting for the host</p>") +
@@ -483,9 +492,7 @@ function syncUI() {
     const key = rewardKey(g);
     el("wait").textContent =
       g.players.length === 1
-        ? g.stage === 0
-          ? "Your blessing lasts through both boss fights."
-          : "Your charm lasts through both boss fights."
+        ? "Adds to your upgrades for the rest of this run."
         : g.players.filter((p) => p[key]).length +
           " of " +
           g.players.length +
@@ -515,20 +522,22 @@ function atlas() {
   paused = local;
   if (paused) track.active(false);
   const me = g.players.find((p) => p.id === id)!;
-  const goal = g.cleared
-    ? queenHome
-    : g.awakened
-      ? bossHome
-      : (shrines[g.stage] ?? bossHome);
+  const goal = goalFor(g, me);
   show(
     "map",
     '<div class="atlas"><canvas id="overview" aria-label="Trail map"></canvas><div><h2>' +
       place(me.y) +
       "</h2><p>Follow the gold trail to " +
       goal.name +
-      ".</p><p>White marks your position. Blue marks your party.</p><p>" +
+      ".</p><p>Gold marks available upgrades. Green marks ones you’ve claimed.</p><p>" +
+      slots.filter((key) => me[key]).length +
+      " of " +
+      slots.length +
+      " upgrades · " +
       g.found.length +
-      " of 5 star caches · +" +
+      " of " +
+      treasure.length +
+      " star caches · +" +
       2 * g.found.length +
       " bolt damage</p>" +
       (local ? "" : "<small>The party is still playing.</small>") +

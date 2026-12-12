@@ -19,12 +19,12 @@ The gallery spaces the objects apart for editing. When exporting by hand, set al
 
 ## Exploring the valley
 
-Walk off the road, cross either river by any of its three bridges, or double back whenever you want. Your party can split up. Each camera follows its own guardian. Tap the minimap to find your friends. The full map pauses solo play and keeps updating during co-op.
+Walk off the road, cross the five rivers by following the bridges, or double back whenever you want. Your party can split up. Each camera follows its own guardian. Tap the minimap to find your friends. The full map pauses solo play and keeps updating during co-op.
 
 - Visit Petal Shrine and Moonwell in either order. Each player chooses a blessing at the shrine and a charm at the well. Both last for the rest of that run.
-- Look for five star caches on the side trails. Opening one heals standing teammates by up to 25 HP and adds 2 damage to everyone's Sunbolts.
+- Look for eight star caches on the side trails. Opening one heals standing teammates by up to 25 HP and adds 2 damage to everyone's Sunbolts.
 - You can run past enemy camps. To clear one, mark a group with Seedburst and hit a marked enemy with a Sunbolt. Anyone in the party can trigger the bloom.
-- Defeat Crownroot to restore the party and open the northern gate. Follow Glowveil Grove past the Glowmoths to the Lunar Court. Step sideways out of the pink pollen circles before they close. Defeat Vespera to finish the adventure. Shrines, caches and camps are optional. Starting over resets the valley.
+- Defeat Crownroot to restore the party and open the northern gate. Follow the golden trail through Glowveil Grove, Briar Vale, Emberwood and Starfall Heights. Dawnwell, Briar Shrine, Emberwell and Starfall Spring each offer three choices. Each player keeps one from each stop alongside their earlier upgrades. Three side trails lead to caches and alternate bridges on the way to the Lunar Court. Step sideways out of the pink pollen circles before they close. Defeat Vespera to finish the adventure. Shrines, caches and camps are optional. Starting over resets the valley.
 
 ## Controls
 

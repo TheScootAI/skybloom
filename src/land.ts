@@ -1,12 +1,16 @@
 // The host, prediction and both renderers share one continuous world.
 export type Point = { x: number; y: number };
-export const bounds = { left: -39, right: 39, top: -270, bottom: 10 };
+export const bounds = { left: -39, right: 39, top: -479, bottom: 10 };
 export const shrines = [
   { x: 10, y: -38, name: "Petal Shrine" },
   { x: -12, y: -119, name: "Moonwell" },
+  { x: -5, y: -221, name: "Dawnwell" },
+  { x: 16, y: -282, name: "Briar Shrine" },
+  { x: -17, y: -347, name: "Emberwell" },
+  { x: 12, y: -412, name: "Starfall Spring" },
 ];
 export const bossHome = { x: 4, y: -178, name: "Crownroot" };
-export const queenHome = { x: -5, y: -254, name: "Vespera" };
+export const queenHome = { x: -5, y: -463, name: "Vespera" };
 export const gateY = -191;
 export const treasure = [
   { x: -19, y: -23 },
@@ -14,10 +18,16 @@ export const treasure = [
   { x: -23, y: -86 },
   { x: 20, y: -132 },
   { x: -26, y: -163 },
+  { x: 25, y: -244 },
+  { x: -26, y: -307 },
+  { x: 26, y: -375 },
 ];
 export const rivers = [
   { y: -52, bridges: [4, -21, 24] },
   { y: -136, bridges: [-5, 20, -26] },
+  { y: -250, bridges: [-12, 25] },
+  { y: -316, bridges: [9, -26] },
+  { y: -381, bridges: [-8, 26] },
 ];
 export const water = (x: number, y: number) =>
   y + 1.4 * Math.sin((x - 4) * 0.18);
@@ -52,8 +62,32 @@ export const road: Point[] = [
   [6, -216],
   [-5, -221],
   [-11, -229],
-  [-5, -239],
-  [-5, -254],
+  [-12, -242],
+  [-12, -258],
+  [0, -268],
+  [14, -272],
+  [16, -282],
+  [5, -291],
+  [-4, -297],
+  [9, -308],
+  [9, -324],
+  [-4, -330],
+  [-16, -335],
+  [-17, -347],
+  [-4, -355],
+  [10, -360],
+  [4, -368],
+  [-8, -374],
+  [-8, -389],
+  [-1, -397],
+  [12, -402],
+  [12, -412],
+  [1, -420],
+  [-14, -426],
+  [-19, -436],
+  [-7, -443],
+  [-5, -450],
+  [-5, -463],
 ].map(([x, y]) => ({ x, y }));
 export const trails = [
   road,
@@ -103,26 +137,61 @@ export const trails = [
       [-16, -170],
       [4, -178],
     ],
+    [
+      [-5, -221],
+      [12, -227],
+      [25, -236],
+      [25, -244],
+      [25, -258],
+      [14, -272],
+    ],
+    [
+      [-4, -297],
+      [-17, -295],
+      [-26, -307],
+      [-26, -325],
+      [-16, -335],
+    ],
+    [
+      [10, -360],
+      [24, -365],
+      [26, -375],
+      [26, -389],
+      [12, -402],
+    ],
   ].map((route) => route.map(([x, y]) => ({ x, y }))),
 ];
 export function place(y: number) {
-  return y < -239
+  return y < -449
     ? "Lunar Court"
-    : y < gateY
-      ? "Glowveil Grove"
-      : y > -48
-        ? "Sunpetal Woods"
-        : y > -102
-          ? "Windmill Vale"
-          : y > -138
-            ? "Moonlit Marsh"
-            : y > -164
-              ? "Crystal Wilds"
-              : "Crownroot Hollow";
+    : y < -381
+      ? "Starfall Heights"
+      : y < -316
+        ? "Emberwood"
+        : y < -250
+          ? "Briar Vale"
+          : y < gateY
+            ? "Glowveil Grove"
+            : y > -48
+              ? "Sunpetal Woods"
+              : y > -102
+                ? "Windmill Vale"
+                : y > -138
+                  ? "Moonlit Marsh"
+                  : y > -164
+                    ? "Crystal Wilds"
+                    : "Crownroot Hollow";
 }
 export const camps = road
   .filter((_, i) => [3, 5, 10, 12, 14, 16, 20, 21].includes(i))
-  .concat(treasure, [road[25], road[27], road[29]]);
+  .concat(
+    treasure,
+    road.filter((p) =>
+      [
+        -202, -242, -268, -297, -324, -335, -360, -374, -397, -426, -443,
+      ].includes(p.y),
+    ),
+  );
 export type Prop = Point & { kind: number; s: number; r: number };
 export const scenery: Prop[] = [];
 let seed = 781;
@@ -186,7 +255,7 @@ for (const pt of [...road.slice(1, -1), ...treasure]) {
   if (!wet(pt.x - 2.3, pt.y)) prop(11, pt.x - 2.3, pt.y, 0.8);
 }
 for (let x = -54; x < 54; x += 3.45)
-  for (let y = -285; y < 26; y += 3.45) {
+  for (let y = bounds.top - 15; y < 26; y += 3.45) {
     const a = x + rand() * 2.65,
       b = y + rand() * 2.65;
     const border =
@@ -204,29 +273,41 @@ for (let x = -54; x < 54; x += 3.45)
       continue;
     if (rand() < (border ? 1 : 0.6)) {
       const kind =
-        b < gateY
-          ? rand() < 0.32
+        b < -381
+          ? rand() < 0.5
             ? 3
-            : rand() < 0.64
-              ? 1
-              : 2
-          : b < -104
-            ? rand() < 0.43
-              ? 3
-              : 2
-            : b < -49
-              ? rand() < 0.46
-                ? 4
-                : 0
-              : rand() < 0.35
-                ? 1
-                : 0;
+            : 2
+          : b < -316
+            ? rand() < 0.72
+              ? 4
+              : 1
+            : b < -250
+              ? rand() < 0.5
+                ? 0
+                : 1
+              : b < gateY
+                ? rand() < 0.32
+                  ? 3
+                  : rand() < 0.64
+                    ? 1
+                    : 2
+                : b < -104
+                  ? rand() < 0.43
+                    ? 3
+                    : 2
+                  : b < -49
+                    ? rand() < 0.46
+                      ? 4
+                      : 0
+                    : rand() < 0.35
+                      ? 1
+                      : 0;
       prop(kind, a, b, 0.76 + rand() * 0.62, 0.53);
     }
   }
-for (let i = 0; i < 3500; i++) {
+for (let i = 0; i < 5800; i++) {
   const x = rand() * 86 - 43,
-    y = rand() * 291 - 275;
+    y = rand() * (21 - bounds.top) + bounds.top - 5;
   if (
     wet(x, y) ||
     nearPath(x, y, 1.54) ||

@@ -5,6 +5,8 @@ import {
   game,
   choose,
   rewardKey,
+  slots,
+  goalFor,
   start,
   player,
   step,
@@ -154,6 +156,7 @@ for (const count of [1, 4])
       position: g.players.map((p) => [p.x, p.y, p.hp]),
     });
     assert.equal(g.phase, "win");
+    for (const p of g.players) assert.ok(slots.every((key) => p[key] === 1));
   });
 test("all nine combinations of blessings and charms persist across encounters", () => {
   for (const perk of [1, 2, 3])
@@ -294,7 +297,7 @@ test("upgrades work in reverse order without repeating either shrine", () => {
   step(g);
   assert.equal(g.phase, "play");
 });
-test("all six trails can be walked both ways without getting stuck or swimming", () => {
+test("all nine trails can be walked both ways without getting stuck or swimming", () => {
   for (const trail of trails)
     for (const path of [trail, [...trail].reverse()]) {
       const p = { ...path[0] };
@@ -390,4 +393,72 @@ test("Glowmoth pollen locks onto the old position and can be sidestepped", () =>
   ticks(g, 35);
   assert.equal(p.hp, 87);
   assert.equal(q.hp, 100);
+});
+
+test("each well gives independent party choices once and the map tracks unclaimed stops", () => {
+  const g = fresh(3),
+    p = g.players[0];
+  for (const [i, spot] of shrines.entries()) {
+    if (i === 2) g.cleared = g.awakened = true;
+    Object.assign(p, spot);
+    assert.equal(goalFor(g, p), spot);
+    step(g);
+    assert.equal(g.phase, "pick");
+    assert.equal(rewardKey(g), slots[i]);
+    g.players.forEach((q, n) => choose(g, q, n + 1));
+    step(g);
+    step(g);
+    assert.equal(g.phase, "play");
+    assert.notEqual(goalFor(g, p), spot);
+  }
+  for (const [n, q] of g.players.entries())
+    assert.ok(slots.every((key) => q[key] === n + 1));
+  assert.equal(goalFor(g, p).name, "Vespera");
+  start(g);
+  assert.ok(g.players.every((q) => slots.every((key) => !q[key])));
+});
+test("Long Vine reaches distant targets and Warmth heals the caster", () => {
+  const g = fresh(),
+    p = g.players[0],
+    e = enemy(g, 1, 0, -7);
+  Object.assign(p, { briar: 1, ember: 3, hp: 70 });
+  input(p, { seed: true });
+  step(g);
+  assert.ok(e.mark > 0);
+  assert.equal(p.hp, 75);
+});
+test("Sunfire, Wildfire and Starfall stack on the third main shot", () => {
+  const g = fresh(),
+    p = g.players[0],
+    e = enemy(g, 2, 0, 2);
+  Object.assign(p, { dawn: 1, ember: 1, star: 1, shotsFired: 2 });
+  e.mark = 1;
+  input(p, { fire: true });
+  step(g);
+  assert.equal(e.max - e.hp, 14 + 5 + 74 + 24);
+});
+test("Stardust marks on dash, Deep Roots reaches a second enemy and Rekindle resets dash", () => {
+  const g = fresh(),
+    p = g.players[0],
+    e = enemy(g, 2, 0, 2),
+    other = enemy(g, 1, 4.5, 2);
+  Object.assign(p, { dawn: 2, ember: 2, star: 3, briar: 2 });
+  input(p, { dash: true, fire: true });
+  step(g);
+  assert.equal(p.dash, 0);
+  assert.equal(other.max - other.hp, 42);
+  assert.ok(p.safe > 0.59);
+  assert.ok(e.hp < e.max);
+});
+test("Barkskin and Moon Ward reduce pollen damage, Evergreen doubles marks", () => {
+  const g = fresh(),
+    p = g.players[0],
+    e = enemy(g, 1, 0, -2);
+  Object.assign(p, { dawn: 3, star: 2, briar: 3 });
+  effect(g, p, "dust", 0.01, 1);
+  input(p, { seed: true });
+  step(g);
+  assert.equal(p.hp, 90);
+  assert.ok(p.safe > 1.2);
+  assert.ok(e.mark > 5.9);
 });

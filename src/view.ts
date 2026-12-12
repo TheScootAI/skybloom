@@ -5,14 +5,23 @@ import {
   place,
   shrines,
   treasure,
-  queenHome,
   gateY,
   bossHome,
   rivers,
   water,
 } from "./land";
 import { World, Software } from "./world";
-import { isBoss, type Game, type V, B, dist, move } from "./game";
+import {
+  goalFor,
+  slots,
+  seedReach,
+  isBoss,
+  type Game,
+  type V,
+  B,
+  dist,
+  move,
+} from "./game";
 import { el, mode, state, mouse, preview } from "./controls";
 let world: World | undefined, soft: Software | undefined;
 const screen = el("world") as HTMLCanvasElement;
@@ -218,11 +227,7 @@ export function render(
       circle(j, y - k * ((t * 0.7 + j * 0.137) % 1.65), 0.061 * k, "#ffe6ff");
     if (me.y < gateY + 4) label(w / 2, y - k, "Defeat Crownroot to pass");
   }
-  const goal = g.cleared
-    ? queenHome
-    : g.awakened
-      ? bossHome
-      : (shrines[g.stage] ?? bossHome);
+  const goal = goalFor(g, p);
   const mini = el("mini") as HTMLCanvasElement;
   if (t - lastMap > 0.095) {
     drawMap(mini, g, id, false);
@@ -283,18 +288,22 @@ export function render(
         );
       }
     }
-  for (const pt of [...shrines, bossHome, ...treasure]) {
+  for (const pt of [...shrines, ...treasure]) {
     if (dist(me, pt) > 13) continue;
     const done = treasure.includes(pt)
       ? g.found.includes(treasure.indexOf(pt))
-      : pt === shrines[0]
-        ? me.perk
-        : me.charm;
-    if (done || pt === bossHome) continue;
+      : me[slots[shrines.findIndex((s) => s === pt)]];
+    if (done) continue;
     const x = X(pt),
       y = Y(pt);
     const chest = treasure.includes(pt);
     const radius = chest ? 0.95 : 2.06;
+    if (!chest && pt.y < gateY) {
+      for (let j = 0; j < 3; j++) {
+        const ripple = (t * 0.43 + j / 3) % 1;
+        circle(x, y, k * (0.2 + 1.8 * ripple), "", "#c7ffffa6", 1.4, tilt);
+      }
+    }
     circle(x, y, k * radius, "#ffe9851f", "#fff7be", 1.8, tilt);
     for (let j = 0; j < 12; j++) {
       const a = t + (j * tau) / 12,
@@ -470,7 +479,14 @@ export function render(
     c.save();
     c.shadowColor = "#ffb703";
     c.shadowBlur = 12;
-    circle(x, y, k * 0.26, "#fff9ac", "#ff8e16", 2);
+    circle(
+      x,
+      y,
+      k * (s.bonus ? 0.39 : 0.26),
+      s.bonus ? "#95fbff" : "#fff9ac",
+      s.bonus ? "#8962ff" : "#ff8e16",
+      2,
+    );
     circle(x, y, k * 0.14, "white");
     c.restore();
   }
@@ -519,7 +535,7 @@ export function render(
       c.lineWidth = 1.65;
       c.strokeStyle = "#fff8c5d6";
       c.stroke();
-      if (preview) cone(x, y, state.ax, state.ay, k * B.reach, 1);
+      if (preview) cone(x, y, state.ax, state.ay, k * seedReach(me), 1);
       if (state.ax || state.ay) {
         const d = Math.atan2(state.ay, state.ax);
         c.save();
