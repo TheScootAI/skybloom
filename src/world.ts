@@ -1,3 +1,4 @@
+import { installModels } from "./models";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { type Game, type V } from "./game";
@@ -31,7 +32,7 @@ const geo = [
 const mat = new T.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.95,
-  flatShading: true,
+  flatShading: false,
 });
 // Batch simple painted volumes into single meshes for each articulated part.
 class Shapes {
@@ -250,9 +251,9 @@ function paintLand() {
   ctx.translate(landWidth / 2, -landTop);
   const grass = ctx.createLinearGradient(0, 0, 0, -185);
   [
-    "#8bc650",
-    "#91cb63",
-    "#dbbe64",
+    "#71b83e",
+    "#76bb4a",
+    "#b6b849",
     "#a6ba5d",
     "#53aea0",
     "#4a6687",
@@ -285,6 +286,18 @@ function paintLand() {
       random() * 3,
     );
   }
+  // Larger pools of warm and cool light break up the meadow between clusters.
+  for (let j = 0; j < 1400; j++) {
+    const x = random() * 96 - 48,
+      y = random() * 222 - 204,
+      r = 1 + random() * 3.5;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const hue = j % 2 ? "#fff388" : "#01605a";
+    g.addColorStop(0, hue + "50");
+    g.addColorStop(1, hue + "00");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
   const line = (points: V[], width: number, color: string) => {
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
@@ -298,11 +311,61 @@ function paintLand() {
     const width = i ? 1.62 : 3.48;
     line(trail, width + 1, "#85733225");
     line(trail, width + 0.35, "#ffd5754a");
-    line(trail, width, i ? "#ecd78181" : "#eabe79c7");
+    line(trail, width, i ? "#ecd78181" : "#edba72d7");
+    line(trail, width * 0.85, i ? "#ffdb8e49" : "#ffe5a348");
+    line(trail, width * 0.58, i ? "#ffdb8e35" : "#fff1bb33");
     for (let j = 1; j < trail.length; j++) {
       const a = trail[j - 1],
         b = trail[j];
       const n = Math.hypot(a.x - b.x, a.y - b.y);
+      for (let m = 0; m < n; m += 0.76 + random() * 0.69) {
+        const x = a.x + ((b.x - a.x) * m) / n,
+          y = a.y + ((b.y - a.y) * m) / n;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2);
+        if (i === 0 && random() < 0.64) {
+          for (let r = 0; r < 3; r++) {
+            const w = 0.37 + random() * 0.45,
+              h = 0.26 + random() * 0.24;
+            const shift = 0.35 * Math.sin(y * 0.74) + r * 0.86 - 0.86;
+            ctx.save();
+            ctx.translate(shift, random() * 0.22);
+            ctx.rotate((random() - 0.5) * 0.36);
+            for (const [offset, c] of [
+              [0.066, "#a068444e"],
+              [0, "#fff1c177"],
+              [-0.04, "#f7d09b93"],
+            ] as const) {
+              ctx.beginPath();
+              ctx.roundRect(
+                -w / 2,
+                -h / 2 + offset,
+                w,
+                h,
+                [0.085, 0.13, 0.061, 0.12],
+              );
+              ctx.fillStyle = c;
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+        for (const side of [-1, 1]) {
+          for (let h = 0; h < 19; h++) {
+            const off = (0.46 + random() * 0.265) * width * side;
+            dot(
+              off,
+              random() * 1.3,
+              0.055 + random() * 0.15,
+              0.04 + random() * 0.08,
+              y < -104 ? "#388b7a8a" : h % 3 ? "#819d366c" : "#dde05f99",
+              random() * 3,
+            );
+          }
+        }
+        ctx.restore();
+      }
       for (let q = 0; q < n * 25; q++) {
         const t = random(),
           x = a.x * (1 - t) + b.x * t,
@@ -322,6 +385,22 @@ function paintLand() {
     const x = random() * 94 - 47,
       y = random() * 216 - 201;
     if (nearPath(x, y, 1.52)) continue;
+    if (j % 3 === 0) {
+      for (let i = 0; i < 8; i++) {
+        const vx = x + (random() - 0.5) * 0.85,
+          vy = y + random() * 0.5;
+        const h = 0.115 + random() * 0.177;
+        dot(vx, vy, 0.072, 0.036, "#144d4d66");
+        dot(
+          vx + 0.045,
+          vy - h * 0.62,
+          0.043,
+          h * 0.6,
+          y < -103 ? "#5dc4bea8" : i % 3 ? "#4882279a" : "#effe72ac",
+          0.47,
+        );
+      }
+    }
     dot(x, y, 0.045, 0.11, j % 3 ? "#ffe88488" : "#20475169", -0.55);
     dot(x + 0.08, y, 0.04, 0.13, "#fff2b160", 0.48);
   }
@@ -379,7 +458,27 @@ function paintLand() {
       (o.kind < 5 ? 2.25 : o.kind === 10 ? 2.1 : o.kind === 9 ? 1.56 : 0.64) *
       o.s;
     if (o.kind !== 8) {
-      dot(o.x + r * 0.28, o.y, r, r * 0.78, "#0b3e4136", -0.28);
+      const x = o.x + r * 0.44,
+        y = o.y - r * 0.32;
+      const shade = ctx.createRadialGradient(x, y, 0, x, y, r * 1.47);
+      shade.addColorStop(0, "#113b48a3");
+      shade.addColorStop(0.67, "#173a5460");
+      shade.addColorStop(1, "#03354100");
+      ctx.fillStyle = shade;
+      ctx.fillRect(x - r * 1.5, y - r * 1.5, r * 3, r * 3);
+      if (o.kind < 5) {
+        for (let j = 0; j < 34; j++) {
+          const a = j * 2.4;
+          dot(
+            x + r * Math.cos(a) * 1.02,
+            y + r * Math.sin(a) * 0.86,
+            r * (0.24 + 0.27 * random()),
+            r * 0.32,
+            "#14444626",
+            a,
+          );
+        }
+      }
       dot(o.x, o.y, r * 0.65, r * 0.44, "#0a384636");
     }
   }
@@ -596,7 +695,22 @@ function landscapeModels() {
   return meshes;
 }
 function visible(g: Game, center: V, w: number, h: number, k: number) {
-  const list = nearby(center.x, center.y, w / k / 2 + 4, h / k / 0.766 / 2 + 8);
+  const list = nearby(
+    center.x,
+    center.y,
+    w / k / 2 + 4,
+    h / k / 0.766 / 2 + 8,
+  ).filter((o) => {
+    const big = o.kind < 5 || o.kind >= 8;
+    const dx = Math.abs(o.x - center.x),
+      dy = o.y - center.y;
+    const side = big ? 4.6 : 1.6;
+    return (
+      dx < w / k / 2 + side &&
+      dy > -h / k / 0.766 / 2 - side &&
+      dy < h / k / 0.766 / 2 + (big ? 8 : 2)
+    );
+  });
   treasure.forEach((p, j) => {
     if (!g.found.includes(j) && Math.abs(center.y - p.y) < 20)
       list.push({ ...p, kind: 13, s: 1, r: 0 });
@@ -611,6 +725,52 @@ function faded(o: Prop, g: Game) {
       p.y <= o.y + 0.55 &&
       p.y > o.y - (o.kind === 10 ? 8 : 5.5) * o.s,
   );
+}
+// Keep one deformable mesh per player. Coordinates are local to the travelling cloak.
+const poses = new WeakMap<T.Mesh, Float32Array>();
+function animateGuardian(m: T.Mesh, t: number, walk: boolean, cast: boolean) {
+  const pos = m.geometry.getAttribute("position");
+  let rest = poses.get(m);
+  if (!rest) {
+    rest = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++)
+      rest.set([pos.getX(i), pos.getY(i), pos.getZ(i)], i * 3);
+    poses.set(m, rest);
+    m.geometry.setAttribute(
+      "position",
+      new T.BufferAttribute(rest.slice(), 3).setUsage(T.DynamicDrawUsage),
+    );
+    return;
+  }
+  const stride = walk ? Math.sin(t * 11) : 0;
+  for (let i = 0; i < pos.count; i++) {
+    const x = rest[i * 3],
+      y = rest[i * 3 + 1],
+      z = rest[i * 3 + 2];
+    if (z < -0.72 && y < 1.5) {
+      const flex = Math.min(1, (-z - 0.72) * 1.45);
+      pos.setXYZ(
+        i,
+        x + Math.sin(t * 4 + z * 5) * 0.11 * flex,
+        y +
+          flex * (walk ? 0.23 : 0.06) +
+          Math.cos(t * 6 + x * 4) * 0.105 * flex,
+        z,
+      );
+    } else if (y < 0.39 && Math.abs(x) < 0.36 && z > -0.18 && z < 0.31) {
+      const leg = stride * Math.sign(x) * (0.4 - y);
+      pos.setXYZ(i, x, y + Math.max(0, leg * 0.45), z + leg * 0.71);
+    } else if (x > 0.81 && y > 1.1) {
+      const lift = Math.min(1, (x - 0.81) * 3);
+      pos.setXYZ(
+        i,
+        x,
+        y + lift * (cast ? 0.15 : 0.047 * stride),
+        z + lift * (cast ? 0.24 : 0.08 * stride),
+      );
+    }
+  }
+  pos.needsUpdate = true;
 }
 export class World {
   renderer: T.WebGLRenderer;
@@ -631,7 +791,10 @@ export class World {
     });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
-    const light = new T.DirectionalLight(0xffefd1, 2.03);
+    const light = new T.DirectionalLight(0xffebc5, 2.38);
+    light.shadow.bias = -0.00038;
+    light.shadow.normalBias = 0.024;
+    light.shadow.radius = 2;
     this.sun = light;
     this.scene.add(light.target);
     light.castShadow = true;
@@ -643,7 +806,7 @@ export class World {
       far: 54,
     });
     light.shadow.mapSize.set(1024, 1024);
-    this.scene.add(light, new T.HemisphereLight(0xfff4ec, 0xc2dcff, 1.79));
+    this.scene.add(light, new T.HemisphereLight(0xfff9f5, 0x95bafe, 1.62));
     const tex = new T.CanvasTexture(paintLand());
     tex.colorSpace = T.SRGBColorSpace;
     const ground = new T.Mesh(
@@ -670,6 +833,18 @@ export class World {
     this.proto = [0, 1, 2, 3]
       .map(wizard)
       .concat([0, 1, 2].map(monster), [beetle()]);
+    void installModels(this.proto, this.trees, () => {
+      this.batches.forEach(
+        (batch, i) =>
+          (batch.geometry = this.trees[i % this.trees.length].geometry),
+      );
+      this.pool.forEach((group, i) =>
+        group.forEach((m) => {
+          m.geometry = this.proto[i].geometry;
+          m.scale.copy(this.proto[i].scale);
+        }),
+      );
+    });
   }
   resize(w: number, h: number, low: boolean) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 0.85 : 1.65));
@@ -692,13 +867,18 @@ export class World {
   draw(g: Game, center: V, w: number, h: number, scale: number, t: number) {
     this.sun.position.set(center.x - 9, 18, center.y + 7);
     this.sun.target.position.set(center.x, 0, center.y);
-    const matrix = new T.Matrix4();
+    const matrix = new T.Matrix4(),
+      unit = new T.Vector3();
     for (const batch of this.batches) batch.count = 0;
     for (const o of visible(g, center, w, h, scale)) {
       const offset = faded(o, g) ? this.trees.length : 0;
       const batch = this.batches[o.kind + offset];
       if (batch.count >= 300) continue;
       matrix.makeScale(o.s, o.s, o.s);
+      if (o.kind <= 7) {
+        matrix.makeRotationY(o.x * 3.7 + o.y * 1.9);
+        matrix.scale(unit.setScalar(o.s));
+      }
       matrix.setPosition(o.x, 0, o.y);
       batch.setMatrixAt(batch.count++, matrix);
       if (o.kind === 10) {
@@ -733,6 +913,8 @@ export class World {
       );
       m.rotation.z = !p.hp ? 1.3 : p.walk ? Math.sin(t * 11) * 0.09 : 0;
       m.rotation.x = p.rush ? 0.51 : 0;
+      if (m.geometry.name === "Guardian")
+        animateGuardian(m, t, p.walk, p.seed > (p.charm === 3 ? 1.7 : 3.7));
       if (p.safe && Math.sin(t * 33) < -0.5) m.visible = false;
     }
     for (const e of g.enemies) {
@@ -764,6 +946,7 @@ function raster(
   angle = 0,
   cy = size / 2,
 ) {
+  size = Math.ceil(size);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!,
@@ -776,7 +959,7 @@ function raster(
   for (const mesh of meshes) {
     let geom = mesh.geometry;
     if (geom.index) geom = geom.toNonIndexed();
-    const { position, color, uv } = geom.attributes;
+    const { position, color, uv, normal } = geom.attributes;
     const tex = (mesh.material as T.MeshStandardMaterial).map?.image as
       HTMLCanvasElement | undefined;
     const texdata = tex
@@ -784,9 +967,7 @@ function raster(
       .getImageData(0, 0, tex.width, tex.height).data;
     const a = new T.Vector3(),
       b = new T.Vector3(),
-      d = new T.Vector3(),
-      n = new T.Vector3(),
-      u = new T.Vector3();
+      d = new T.Vector3();
     function vertex(v: T.Vector3, i: number) {
       const ox = position.getX(i) * mesh.scale.x,
         oy = position.getY(i) * mesh.scale.y,
@@ -802,13 +983,37 @@ function raster(
         v.z * cs + v.y * sn,
       );
     }
+    const painted = new Uint8ClampedArray(position.count * 3);
     const col = new T.Color();
+    if (color)
+      for (let j = 0; j < position.count; j++) {
+        const nx = normal.getX(j),
+          ny = normal.getY(j),
+          nz = normal.getZ(j);
+        const light = Math.max(
+          0,
+          (nx * cos + nz * sin) * sun.x +
+            ny * sun.y +
+            (nz * cos - nx * sin) * sun.z,
+        );
+        const rim = Math.max(0, nx * cos + nz * sin) * Math.max(0, ny + 0.28);
+        const shade = 0.43 + 0.12 * ny + 0.67 * light;
+        col
+          .setRGB(
+            color.getX(j) * (shade + 0.15 * light) + rim * 0.099,
+            color.getY(j) * shade + rim * 0.059,
+            color.getZ(j) * (0.54 + 0.37 * light) + 0.024 * (1 - light),
+          )
+          .convertLinearToSRGB();
+        painted[j * 3] = col.r * 255;
+        painted[j * 3 + 1] = col.g * 255;
+        painted[j * 3 + 2] = col.b * 255;
+      }
     for (let j = 0; j < position.count; j += 3) {
       vertex(a, j);
       vertex(b, j + 1);
       vertex(d, j + 2);
-      n.subVectors(b, a).cross(u.subVectors(d, a)).normalize();
-      const light = n.dot(sun);
+
       project(a);
       project(b);
       project(d);
@@ -818,11 +1023,7 @@ function raster(
         hiY = Math.min(size, Math.ceil(Math.max(a.y, b.y, d.y)));
       const loX = Math.max(0, Math.floor(Math.min(a.x, b.x, d.x))),
         hiX = Math.min(size, Math.ceil(Math.max(a.x, b.x, d.x)));
-      if (color)
-        col
-          .setRGB(color.getX(j), color.getY(j), color.getZ(j))
-          .multiplyScalar(0.53 + 0.64 * Math.max(light, 0) + 0.075 * n.y)
-          .convertLinearToSRGB();
+      const index = j * 3;
       for (let y = loY; y < hiY; y++)
         for (let x = loX; x < hiX; x++) {
           const q = ((b.y - d.y) * (x - d.x) + (d.x - b.x) * (y - d.y)) / det;
@@ -848,9 +1049,13 @@ function raster(
             pixels[p + 1] = texdata[src + 1];
             pixels[p + 2] = texdata[src + 2];
           } else {
-            pixels[p] = col.r * 255;
-            pixels[p + 1] = col.g * 255;
-            pixels[p + 2] = col.b * 255;
+            for (let channel = 0; channel < 3; channel++) {
+              const offset = index + channel;
+              pixels[p + channel] =
+                painted[offset] * q +
+                painted[offset + 3] * v +
+                painted[offset + 6] * r;
+            }
           }
           pixels[p + 3] = 255;
         }
@@ -865,6 +1070,12 @@ export class Software {
   cache = new Map<number, HTMLCanvasElement>();
   models = landscapeModels();
   objects = new Map<number, HTMLCanvasElement>();
+  constructor() {
+    void installModels(this.actors, this.models, () => {
+      this.cache.clear();
+      this.objects.clear();
+    });
+  }
   sprite(kind: number) {
     const size =
       kind === 8
@@ -872,10 +1083,10 @@ export class Software {
         : kind === 10
           ? 15
           : kind === 14
-            ? 7
-            : [5, 6, 7, 11, 13].includes(kind)
+            ? 8
+            : [5, 6, 7, 13].includes(kind)
               ? 3
-              : kind === 12
+              : kind === 12 || kind === 11
                 ? 5
                 : 9;
     let img = this.objects.get(kind);
@@ -941,6 +1152,7 @@ export class Software {
         c.save();
         c.translate(x + p.x * k, y + p.y * k * sn);
         if (faded(p, g)) c.globalAlpha = 0.3;
+        if (p.kind <= 7 && Math.sin(p.x * 3.7 + p.y * 1.9) < 0) c.scale(-1, 1);
         c.drawImage(img, -l / 2, -l * (p.kind === 8 ? 0.5 : 0.69), l, l);
         if (p.kind === 10) {
           const blade = this.sprite(14),
@@ -960,7 +1172,7 @@ export class Software {
         angle = Math.round((Math.atan2(a.ax, a.ay) * 8) / Math.PI);
       const key = idx * 100 + angle;
       const boss = idx === 6,
-        l = boss ? 7 : 3.5,
+        l = boss ? 8 : hero ? 4.6 : 3.7,
         scale = boss ? 48 : 64;
       let sprite = this.cache.get(key);
       if (!sprite) {

@@ -4,7 +4,18 @@
 
 Skybloom is a three-quarter view action RPG for one to four players, built with Three.js. Follow the golden trail north through Sunpetal Woods, Windmill Vale, Moonlit Marsh and the Crystal Wilds to face Crownroot in the Hollow.
 
-![Windmill Vale on a landscape phone layout](screenshots/skybloom-phone.jpg)
+## Art and rendering
+
+The [Blender project](art/grove.blend) contains 17 editable meshes with vertex paint and baked ambient occlusion. The game loads [the compressed model pack](public/grove.glb) while the title screen is open. Three.js instances scenery in WebGL 2. Browsers without WebGL 2 rasterize the same meshes into cached sprites. The primitive set remains available while the pack loads or if the download fails.
+
+To regenerate the assets from the project root with Blender 4.3 and Node.js, run the commands below. The generator writes a fresh model gallery to dist/grove.blend and an uncompressed export to dist/grove.glb. It leaves manual edits to art/grove.blend intact.
+
+```sh
+blender -b -t 4 --factory-startup --python-exit-code 1 -P art/grove.py
+npx --yes gltfpack@1.3.0 -i dist/grove.glb -o public/grove.glb -kn -kv -cc -ce ext -vpf
+```
+
+The gallery spaces the objects apart for editing. When exporting by hand, set all object locations to zero in a copy, preserve mesh names and export the active Paint color attribute.
 
 ## Exploring the valley
 
@@ -56,7 +67,3 @@ Open the Network URL printed by Vite from a phone and desktop on the same truste
 ## Testing and publishing
 
 Run `npm test` for combat, room limits, revives, both shrine orders, all trail crossings and complete simulated solo and four-player runs. Run `npm run pages` to type-check, bundle with Vite, and refresh the static docs directory. GitHub Pages serves the main branch's docs folder. Commit the refreshed docs with your source changes. Use `npx vite preview --outDir dist/client` for a local preview of the static WebRTC build.
-
-The screenshots show Chromium's software renderer. The phone layout uses an 852 × 393 viewport.
-
-![Starting the trail in Sunpetal Woods on desktop](screenshots/skybloom-desktop.jpg)

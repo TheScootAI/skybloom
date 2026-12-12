@@ -1,6 +1,14 @@
 import { warning, fruitBloom } from "./magic";
 import { drawMap } from "./map";
-import { place, shrines, treasure, bossHome, rivers, water } from "./land";
+import {
+  nearby,
+  place,
+  shrines,
+  treasure,
+  bossHome,
+  rivers,
+  water,
+} from "./land";
 import { World, Software } from "./world";
 import { type Game, type V, B, dist, move } from "./game";
 import { el, mode, state, mouse, preview } from "./controls";
@@ -117,8 +125,27 @@ export function render(
     pos.clear();
   }
   stage = g.stage;
-  center.x += (me.x + state.ax * 1.15 - center.x) * a;
-  center.y += (me.y - 1.08 + state.ay * 1.24 - center.y) * a;
+  // Widen the view near Crownroot so the tall crown and the ring windup fit on a phone.
+  const crown = draw.enemies.find((e) => e.type === 2);
+  const focus = crown
+    ? Math.min(1, Math.max(0, (16 - dist(crown, me)) / 6))
+    : 0;
+  const zoom = Math.min(w / 19.7, h / 12.8) * (1 - 0.26 * focus);
+  k += (zoom - k) * a;
+  const look = 1 - 0.68 * focus;
+  center.x +=
+    (me.x +
+      state.ax * 1.15 * look +
+      ((crown?.x ?? me.x) - me.x) * focus * 0.32 -
+      center.x) *
+    a;
+  center.y +=
+    (me.y -
+      1.08 +
+      state.ay * 1.24 * look +
+      ((crown?.y ?? me.y) - me.y - 1.5) * focus * 0.32 -
+      center.y) *
+    a;
   if (mouse) {
     const x = mouse.x - X(me),
       y = (mouse.y - Y(me)) / tilt,
@@ -132,11 +159,69 @@ export function render(
   c.clearRect(0, 0, w, h);
   if (world) world.draw(draw, center, w, h, k, t);
   else soft?.draw(c, draw, X({ x: 0, y: 0 }), Y({ x: 0, y: 0 }), k, t);
+  // Dappled rays and cool edge shade tie the models to the painted ground.
+  const night = me.y < -103;
+  const edges = c.createRadialGradient(
+    w * 0.5,
+    h * 0.5,
+    h * 0.19,
+    w * 0.5,
+    h * 0.5,
+    Math.hypot(w, h) * 0.51,
+  );
+  edges.addColorStop(0, "#042e4600");
+  edges.addColorStop(0.64, "#04374d11");
+  edges.addColorStop(1, night ? "#161447a6" : "#02354885");
+  c.fillStyle = edges;
+  c.fillRect(0, 0, w, h);
+  if (!low) {
+    c.save();
+    const drift = Math.sin(t * 0.29) * k * 0.35;
+    c.transform(1, 0, 0.47, 1, drift, 0);
+    const light = c.createLinearGradient(0, 0, 0, h * 0.94);
+    const beam = night ? "#81ecff" : "#ffefaf";
+    light.addColorStop(0, beam + "3d");
+    light.addColorStop(0.52, beam + "14");
+    light.addColorStop(1, beam + "00");
+    c.fillStyle = light;
+    for (const offset of [-0.14, 0.22, 0.71]) {
+      const x = w * offset + Math.sin(offset * 30 + t * 0.23) * k * 0.5;
+      for (const [dx, r] of [
+        [0, 0.19],
+        [0.33, 0.64],
+        [1.1, 0.085],
+        [1.45, 1.42],
+      ]) {
+        c.beginPath();
+        c.moveTo(x + dx * k, 0);
+        c.lineTo(x + (dx + r) * k, 0);
+        c.lineTo(x + (dx + r * 1.6) * k, h);
+        c.lineTo(x + (dx - r * 0.4) * k, h);
+        c.closePath();
+        c.fill();
+      }
+    }
+    c.restore();
+  }
   const goal = shrines[g.stage] ?? bossHome;
   const mini = el("mini") as HTMLCanvasElement;
   if (t - lastMap > 0.095) {
     drawMap(mini, g, id, false);
     lastMap = t;
+  }
+  for (const obj of nearby(me.x, me.y, 18, 14)) {
+    if (obj.kind !== 11 && obj.kind !== 12) continue;
+    const crystal = obj.kind === 12;
+    const x = X(obj),
+      y = Y(obj) - k * obj.s * (crystal ? 1.62 : 0.98);
+    const radius =
+      k * (crystal ? 0.95 : 0.77) * (0.93 + 0.075 * Math.sin(t * 3 + obj.x));
+    const halo = c.createRadialGradient(x, y, 0, x, y, radius);
+    halo.addColorStop(0, crystal ? "#caffffca" : "#fffabbce");
+    halo.addColorStop(0.38, crystal ? "#66fff967" : "#ffb12861");
+    halo.addColorStop(1, crystal ? "#64fbff00" : "#ffac2500");
+    c.fillStyle = halo;
+    c.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
   }
   // The motes stay anchored to woodland clearings as the camera moves.
   for (
@@ -202,7 +287,7 @@ export function render(
         "#fff3a9",
       );
     }
-    if (dist(pt, me) < 8)
+    if (dist(pt, me) < 8 && y - k * (chest ? 1.55 : 3.55) > 80)
       label(
         x,
         y - k * (chest ? 1.55 : 3.55),
@@ -231,8 +316,8 @@ export function render(
       if (!q.hp || x < -k || x > w + k || y < -k || y > h + 2 * k) continue;
       c.beginPath();
       c.rect(0, 0, w, h);
-      c.moveTo(x + 0.69 * k, y - 0.94 * k);
-      c.ellipse(x, y - 0.94 * k, 0.69 * k, 0.85 * k, 0, 0, tau);
+      c.moveTo(x + 0.84 * k, y - 0.94 * k);
+      c.ellipse(x, y - 0.94 * k, 0.84 * k, 1.01 * k, 0, 0, tau);
       c.clip("evenodd");
     }
   };
@@ -311,7 +396,7 @@ export function render(
   }
   for (const e of draw.enemies) {
     const x = X(e),
-      y = Y(e) - k * (e.type === 2 ? 3.82 : 1.49);
+      y = Y(e) - k * (e.type === 2 ? 4.26 : 1.68);
     if (e.hp < e.max && e.type !== 2) {
       c.fillStyle = "#50303a";
       c.fillRect(x - 16, y - 6, 32, 5);
@@ -334,8 +419,26 @@ export function render(
   for (const q of draw.players) {
     let x = X(q),
       y = Y(q);
+    if (q.hp && !q.rush) {
+      const tx = x + (q.i.ay * 1.32 + q.i.ax * 0.11) * k;
+      const ty =
+        y +
+        ((q.i.ay * 0.11 - q.i.ax * 1.32) * tilt - 1.44 - (q.walk ? 0.14 : 0)) *
+          k;
+      const radius = k * (0.49 + 0.072 * Math.sin(t * 4));
+      const glow = c.createRadialGradient(tx, ty, 0, tx, ty, radius);
+      glow.addColorStop(0, "#fffdc9f4");
+      glow.addColorStop(0.27, "#ffcf4fbd");
+      glow.addColorStop(1, "#ffab2800");
+      c.fillStyle = glow;
+      c.fillRect(tx - radius, ty - radius, 2 * radius, 2 * radius);
+    }
     if (q === me && q.hp) {
-      circle(x, y, k * 0.92, "", "#fffdd2", 2, tilt);
+      c.beginPath();
+      c.ellipse(x, y, k * 0.99, k * 0.99 * tilt, 0, -0.37, Math.PI + 0.37);
+      c.lineWidth = 1.65;
+      c.strokeStyle = "#fff8c5d6";
+      c.stroke();
       if (preview) cone(x, y, state.ax, state.ay, k * B.reach, 1);
       if (state.ax || state.ay) {
         const d = Math.atan2(state.ay, state.ax);
@@ -343,6 +446,7 @@ export function render(
         c.translate(x, y);
         c.scale(1, tilt);
         c.rotate(d);
+        c.translate(k * Math.max(0, -state.ay) * 1.23, 0);
         c.fillStyle = "#fffcd2";
         c.strokeStyle = "#446844";
         c.lineWidth = 1;
