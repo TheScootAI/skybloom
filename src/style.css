@@ -755,3 +755,23 @@ canvas {
     top: calc(var(--top) + 49px);
   }
 }
+#dialog .audio-row {
+  gap: 6px;
+}
+#dialog .audio-row button {
+  font: 800 clamp(13px, 2.7vw, 15px) Nunito;
+  padding: 7px 4px;
+}
+#dialog #audio-status {
+  font-size: 14px;
+  color: #fff5bd;
+}
+@media (max-height: 460px) {
+  #dialog:has(.audio-row) {
+    gap: 7px;
+    padding-block: 12px;
+  }
+  #dialog:has(.audio-row) button {
+    min-height: 38px;
+  }
+}

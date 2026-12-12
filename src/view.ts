@@ -1,3 +1,4 @@
+import { warning, fruitBloom } from "./magic";
 import { drawMap } from "./map";
 import { place, shrines, treasure, bossHome, rivers, water } from "./land";
 import { World, Software } from "./world";
@@ -222,30 +223,35 @@ export function render(
     } else circle(0, 0, 4.5, "#ffd1c7c4", "", 1, 0.47);
     c.restore();
   }
+  // Keep ground effects behind guardians. Leave the contact point at their feet visible.
+  const protectParty = () => {
+    for (const q of draw.players) {
+      const x = X(q),
+        y = Y(q);
+      if (!q.hp || x < -k || x > w + k || y < -k || y > h + 2 * k) continue;
+      c.beginPath();
+      c.rect(0, 0, w, h);
+      c.moveTo(x + 0.69 * k, y - 0.94 * k);
+      c.ellipse(x, y - 0.94 * k, 0.69 * k, 0.85 * k, 0, 0, tau);
+      c.clip("evenodd");
+    }
+  };
   for (const e of draw.enemies) {
     if (e.type !== 3 || e.charge <= 0 || dist(e, me) > 20) continue;
-    const charging = e.charge <= 0.58;
-    const length = (charging ? e.charge : 0.58) * 15 * k;
+    const running = e.charge <= B.runTime;
     c.save();
-    c.translate(X(e), Y(e));
-    c.scale(1, tilt);
-    c.rotate(Math.atan2(e.ay, e.ax));
-    c.beginPath();
-    c.rect(0, -k, length, k * 2);
-    c.clip();
-    c.fillStyle = charging ? "#ffb943ad" : "#d23e38a0";
-    c.fillRect(0, -k, length, k * 2);
-    c.strokeStyle = "#fff2c4ac";
-    c.lineWidth = 0.15 * k;
-    c.beginPath();
-    for (let j = -2; j < 12; j++) {
-      const x = (j + ((t * 2) % 1)) * k;
-      c.moveTo(x, -k);
-      c.lineTo(x + k, k);
-    }
-    c.stroke();
-    c.fillStyle = "#ffce66";
-    c.fillRect(0, -0.08 * k, length * Math.min(1, 1.58 - e.charge), 0.16 * k);
+    protectParty();
+    warning(
+      c,
+      X(e),
+      Y(e),
+      k,
+      tilt,
+      Math.atan2(e.ay, e.ax),
+      Math.min(e.charge, B.runTime) * B.runSpeed,
+      1 + B.runTime - e.charge,
+      running ? "rush" : "beetle",
+    );
     c.restore();
   }
   for (const f of g.fx) {
@@ -260,21 +266,14 @@ export function render(
       c.globalAlpha = 1 - a * a;
       label(x, y - k * (2 + 1.5 * a), "+" + f.r + " HP", "#baf494");
     } else if (f.kind === "fruit") {
-      circle(x, y, r, "#ea3b414a", "#ab2436", 2, tilt);
-      circle(x, y, r * a, "#ff442375", "#fff6b8", 2, tilt);
-      circle(x, y - (1 - a) * 140, k * 0.42, "#e63839", "#fff19c", 2);
-    } else if (f.kind === "lane") {
-      c.translate(x, y);
-      c.scale(1, tilt);
-      c.rotate(Math.atan2(f.dy, f.dx));
-      c.fillStyle = "#db334580";
-      c.fillRect(0, -k * 0.77, r, k * 1.54);
-      c.strokeStyle = "#fff1d1";
-      c.lineWidth = 2;
-      c.setLineDash([9, 5]);
-      c.strokeRect(0, -k * 0.77, r, 1.54 * k);
-      c.fillStyle = "#ff8166";
-      c.fillRect(0, -k * 0.12, r * a, k * 0.24);
+      fruitBloom(c, x, y, r, a, tilt);
+      const drop = y - (1 - a) * k * 4.7;
+      circle(x, drop, k * 0.41, "#b61e50", "#ffbe78", 1.7);
+      circle(x - k * 0.1, drop - k * 0.12, k * 0.21, "#ff5c54");
+      circle(x - k * 0.16, drop - k * 0.19, k * 0.083, "#fff6b2");
+    } else if (f.kind === "lane" || f.kind === "thorn") {
+      protectParty();
+      warning(c, x, y, k, tilt, Math.atan2(f.dy, f.dx), f.r, a, f.kind);
     } else if (f.kind === "ring") {
       const radius = Math.max(0.3, (f.t - 0.6) * 8) * k;
       circle(x, y, radius, "", "#c42739", k * 0.69, tilt);
@@ -415,26 +414,28 @@ export function render(
         (mode === "touch" ? "Revive" : mode === "pad" ? "X" : "E") +
         " to revive"
       : g.enemies.some(
-            (e) => e.type === 3 && e.charge > 0.58 && dist(e, p) < 10,
+            (e) => e.type === 3 && e.charge > B.runTime && dist(e, p) < 10,
           )
-        ? "Dodge the striped charge lane"
-        : boss && g.fx.some((f) => f.kind === "ring" && f.t < 0.85)
-          ? "Dash through the root ring"
-          : g.time < 7 && !g.visited.length
-            ? mode === "touch"
-              ? "Move up with the left stick"
-              : mode === "pad"
-                ? "Follow the trail with the left stick"
-                : "Press W to follow the trail"
-            : !g.blooms && g.time < 16
+        ? "Dodge the amber leaves"
+        : g.fx.some((f) => f.kind === "lane" && dist(f, p) < 13)
+          ? "Step away from the pink thorns"
+          : boss && g.fx.some((f) => f.kind === "ring" && f.t < 0.85)
+            ? "Dash through the root ring"
+            : g.time < 7 && !g.visited.length
               ? mode === "touch"
-                ? "Tap Seed, then push the right stick"
+                ? "Move up with the left stick"
                 : mode === "pad"
-                  ? "Left trigger to mark, right trigger to bloom"
-                  : "Right click to mark, then left click to bloom"
-              : g.found.length === 0 && treasure.some((pt) => dist(pt, p) < 6)
-                ? "Walk to the chest to open it"
-                : "";
+                  ? "Follow the trail with the left stick"
+                  : "Press W to follow the trail"
+              : !g.blooms && g.time < 16
+                ? mode === "touch"
+                  ? "Tap Seed, then push the right stick"
+                  : mode === "pad"
+                    ? "Left trigger to mark, right trigger to bloom"
+                    : "Right click to mark, then left click to bloom"
+                : g.found.length === 0 && treasure.some((pt) => dist(pt, p) < 6)
+                  ? "Walk to the chest to open it"
+                  : "";
   el("keys").textContent =
     mode === "touch"
       ? ""

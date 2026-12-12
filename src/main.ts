@@ -1,3 +1,4 @@
+import { Soundscape } from "./audio";
 import { drawMap } from "./map";
 import { bossHome, shrines, place } from "./land";
 import "./style.css";
@@ -26,16 +27,15 @@ let g = game(),
   paused = false,
   page = "",
   last = "",
-  sound = true,
+  track = new Soundscape(),
   low = false,
   largeSticks = false,
-  name = "",
-  audio: AudioContext | undefined,
-  lastSound = 0;
+  name = "";
 try {
   largeSticks = localStorage.skyLarge === "1";
   low = localStorage.skyQuality === "low";
-  sound = localStorage.skySound !== "off";
+  track.enabled = localStorage.skySound !== "off";
+  track.music = localStorage.skyMusic !== "off";
   name = localStorage.skyName || "";
 } catch {}
 el("game").classList.toggle("large", largeSticks);
@@ -44,7 +44,8 @@ function save() {
   try {
     localStorage.skyLarge = largeSticks ? "1" : "0";
     localStorage.skyName = name;
-    localStorage.skySound = sound ? "on" : "off";
+    localStorage.skySound = track.enabled ? "on" : "off";
+    localStorage.skyMusic = track.music ? "on" : "off";
     localStorage.skyQuality = low ? "low" : "high";
   } catch {}
 }
@@ -61,31 +62,34 @@ for (let n = 0; n < 23; n++) {
     (Math.random() * 0.7 + 0.22);
   el("petals").append(p);
 }
-function note(freq: number, vol = 0.035, dur = 0.16, delay = 0) {
-  if (!sound || !audio || audio.state !== "running") return;
-  const o = audio.createOscillator(),
-    a = audio.createGain(),
-    t = audio.currentTime + delay;
-  o.frequency.value = freq;
-  o.type = "sine";
-  o.connect(a);
-  a.connect(audio.destination);
-  a.gain.setValueAtTime(vol, t);
-  a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.start(t);
-  o.stop(t + dur);
-}
-document.addEventListener(
+for (const event of [
   "pointerdown",
-  (e) => {
-    try {
-      audio ??= new AudioContext();
-      if (audio.state === "suspended") void audio.resume();
-      if ((e.target as HTMLElement).closest("button")) note(660);
-    } catch {}
-  },
-  true,
-);
+  "pointerup",
+  "touchend",
+  "click",
+  "keydown",
+]) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (event === "keydown" && (e as KeyboardEvent).repeat) return;
+      track.unlock();
+      const button = (e.target as HTMLElement)?.closest?.("button");
+      if (
+        button &&
+        event === "click" &&
+        !["audio", "test", "music", "solo", "begin"].includes(button.id)
+      )
+        track.cue("button");
+    },
+    { capture: true, passive: true },
+  );
+}
+document.addEventListener("visibilitychange", () => track.visibility());
+window.addEventListener("pageshow", () => track.visibility());
+window.addEventListener("focus", () => {
+  if (track.ctx) track.unlock();
+});
 const show = (key: string, html: string, wide = false) => {
   page = key;
   reset();
@@ -108,6 +112,7 @@ function close() {
     before = stamp;
   }
   paused = false;
+  if (g.phase === "play") track.active(true);
   reset();
 }
 function home() {
@@ -117,7 +122,7 @@ function home() {
   g = game();
   id = 1;
   last = "";
-  lastSound = 0;
+  track.reset();
   el("home").hidden = false;
   el("game").hidden = true;
   close();
@@ -149,6 +154,7 @@ function guide() {
 }
 function settings(play = false) {
   paused = play && local;
+  if (paused) track.active(false);
   show(
     play ? "pause" : "prefs",
     "<h2>" +
@@ -159,7 +165,11 @@ function settings(play = false) {
       rendererName +
       (play && fps ? " · " + fps + " fps" : "") +
       "</p>" +
-      btn("audio", "Sound   ·   " + (sound ? "On" : "Off")) +
+      '<div class="row audio-row">' +
+      btn("audio", "Sound · " + (track.enabled ? "On" : "Off")) +
+      btn("music", "Music · " + (track.music ? "On" : "Off")) +
+      btn("test", track.enabled ? "Test sound" : "Enable & test") +
+      '</div><small id="audio-status" role="status" hidden></small>' +
       btn("quality", "Graphics   ·   " + (low ? "Battery saver" : "High")) +
       (mode === "touch"
         ? btn(
@@ -178,9 +188,40 @@ function settings(play = false) {
         : btn("back", "Done", "gold")),
   );
   bind("audio", () => {
-    sound = !sound;
+    track.configure(!track.enabled, track.music);
+    if (track.enabled) track.cue("test");
     save();
     settings(play);
+  });
+  bind("music", () => {
+    track.configure(track.enabled, !track.music);
+    track.cue("button");
+    save();
+    settings(play);
+  });
+  bind("test", () => {
+    if (!track.enabled) {
+      track.configure(true, track.music);
+      save();
+      settings(play);
+    }
+    track.unlock();
+    track.cue("test");
+    const status = el("audio-status");
+    status.hidden = false;
+    status.textContent = "Playing a three-note chime…";
+    let peak = 0,
+      checks = 0;
+    const timer = window.setInterval(() => {
+      peak = Math.max(peak, track.peak());
+      if (++checks >= 18 || !status.isConnected) {
+        clearInterval(timer);
+        status.textContent =
+          peak > 0.01
+            ? "Signal detected. If silent, check device volume and tab mute."
+            : "No signal. Tap Test sound to retry.";
+      }
+    }, 50);
   });
   bind("quality", () => {
     low = !low;
@@ -290,8 +331,10 @@ function syncUI() {
         ? leader
         : "");
   if (tag !== last) {
+    const previous = last;
     last = tag;
     if (g.phase === "lobby") {
+      track.reset();
       el("home").hidden = false;
       el("game").hidden = true;
       show(
@@ -342,17 +385,19 @@ function syncUI() {
       bind("back", home);
       if (leader) bind("begin", () => link?.send({ op: "start" }));
     } else if (g.phase === "play") {
+      if (!previous.startsWith("pick")) track.reset();
       close();
       el("home").hidden = true;
       el("game").hidden = false;
       init();
       before = performance.now();
-      lastSound = 0;
+
       frames = 0;
       stamp = performance.now();
-      note(520);
-      note(780, 0.04, 0.3, 0.15);
+      track.cue(previous.startsWith("pick") ? "button" : "start");
     } else if (g.phase === "pick") {
+      track.active(false);
+      track.cue("shrine");
       const perks = rewards[g.stage];
       show(
         "pick",
@@ -418,8 +463,8 @@ function syncUI() {
         if (!local) bind("lobby", () => link?.send({ op: "lobby" }));
       }
       bind("exit", home);
-      note(win ? 660 : 220, 0.05, 0.5);
-      note(win ? 988 : 164, 0.05, 0.7, 0.24);
+      track.active(false);
+      track.cue(win ? "win" : "lost");
       if (win)
         for (let i = 0; i < 35; i++) {
           const d = document.createElement("b");
@@ -468,6 +513,7 @@ function atlas() {
   }
   if (g.phase !== "play" || page) return;
   paused = local;
+  if (paused) track.active(false);
   const me = g.players.find((p) => p.id === id)!;
   const goal = shrines[g.stage] ?? bossHome;
   show(
@@ -551,15 +597,7 @@ function frame(now: number) {
     syncUI();
   }
   if (g.phase === "play") {
-    for (const f of g.fx)
-      if (f.id > lastSound) {
-        lastSound = f.id;
-        if (f.kind === "bloom") {
-          [523, 659, 784].forEach((n, i) => note(n, 0.06, 0.35, i * 0.07));
-        } else if (f.kind === "hit") note(310, 0.04, 0.075);
-        else if (f.kind === "dash") note(156, 0.03, 0.18);
-        else if (f.kind === "seed") note(740, 0.04, 0.32);
-      }
+    track.update(g, id);
     if (now - stamp > 1000) {
       fps = Math.round((frames * 1000) / (now - stamp));
       frames = 0;

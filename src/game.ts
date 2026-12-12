@@ -11,6 +11,10 @@ export const B = {
   revive: 2,
   reach: 8.5,
   angle: 0.68,
+  thornRadius: 0.77,
+  beetleRadius: 1.28,
+  runTime: 0.58,
+  runSpeed: 15,
 };
 export const rewards = [
   [
@@ -70,6 +74,7 @@ export function player(id: number, name: string) {
     perk: 0,
     charm: 0,
     kills: 0,
+    shotsFired: 0,
     blooms: 0,
     healing: 0,
     walk: false,
@@ -334,6 +339,7 @@ function act(g: Game, p: Player, dt: number) {
   i.seed = false;
   if (i.fire && !p.cd) {
     bolt(g, p, p.id, i.ax, i.ay);
+    p.shotsFired++;
     p.cd = (p.charm === 1 ? 0.2 : B.fire) - 0.0001;
   }
 }
@@ -411,10 +417,17 @@ function ai(g: Game, e: Enemy, dt: number) {
     // Face the target during pursuit, then lock direction for the whole charge.
     if (e.charge > 0) {
       e.charge = Math.max(0, e.charge - dt);
-      if (e.charge < 0.58) {
+      if (e.charge < B.runTime) {
         {
-          move(e, e.ax * dt * 15, e.ay * dt * 15, g.stage, 0.68);
-          for (const q of g.players) if (dist(e, q) < 1.28) hurt(q, 14);
+          move(
+            e,
+            e.ax * dt * B.runSpeed,
+            e.ay * dt * B.runSpeed,
+            g.stage,
+            0.68,
+          );
+          for (const q of g.players)
+            if (dist(e, q) < B.beetleRadius) hurt(q, 14);
         }
       }
       return;
@@ -422,7 +435,7 @@ function ai(g: Game, e: Enemy, dt: number) {
     if (e.cd <= 0) {
       e.ax = d.x;
       e.ay = d.y;
-      e.charge = 1.58;
+      e.charge = 1 + B.runTime;
       e.cd = 4.7;
       return;
     }
@@ -531,8 +544,10 @@ export function step(g: Game) {
     if (target) hit(g, s, target);
     else if (s.life > 0) g.shots.push(s);
   }
+  const bursts: Effect[] = [];
   for (const f of g.fx) {
     f.t += dt;
+    if (f.kind === "lane" && f.t >= f.life) bursts.push(f);
     if (f.kind === "patch")
       for (const e of g.enemies) if (dist(e, f) < f.r) mark(e, f.dx);
     for (const p of g.players) {
@@ -548,13 +563,14 @@ export function step(g: Game) {
           f.kind === "lane" &&
           (p.x - f.x) * f.dx + (p.y - f.y) * f.dy > 0 &&
           dist(p, f) < f.r &&
-          Math.abs((p.x - f.x) * f.dy - (p.y - f.y) * f.dx) < 0.77
+          Math.abs((p.x - f.x) * f.dy - (p.y - f.y) * f.dx) < B.thornRadius
         )
           hurt(p, 12);
       }
     }
   }
   g.fx = g.fx.filter((f) => f.t < f.life);
+  for (const f of bursts) effect(g, f, "thorn", 0.29, f.r, f.dx, f.dy);
   for (const e of g.enemies)
     if (e.hp <= 0) {
       const killer = g.players.find((p) => p.id === e.lastHit);

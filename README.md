@@ -28,6 +28,14 @@ Walk off the road, cross either river by any of its three bridges, or double bac
 
 The Settings menu shows whether Three.js is using WebGL 2 or the software renderer. The in-game menu shows a recent frame rate. Try Battery saver to reduce resolution and shadows.
 
+## Sound and enemy warnings
+
+Starting with a click, key press or tap enables audio. The Sound switch controls the entire mix. Turn off Music to hear only footsteps, abilities, enemy cues and other effects. Both choices are saved on this device.
+
+Settings and the in-game menu include **Test sound**. This plays a three-note chime and measures the signal before it leaves the browser. If you see “Signal detected” but hear nothing, check the tab mute setting, media volume and selected audio output.
+
+Pink thorns mark a ranged attack. Amber leaves show a beetle’s charge. Move sideways out of the trail before it lights up. Petals close around falling fruit in Crownroot Hollow.
+
 ## Online rooms
 
 On GitHub Pages, choose Create Room. Share the five-character code or room link with friends privately. Everyone joins before the host selects Start. Keep the host tab open and in the foreground. Closing it ends the room.

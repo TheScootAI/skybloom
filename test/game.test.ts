@@ -308,3 +308,32 @@ test("all six trails can be walked both ways without getting stuck or swimming",
       }
     }
 });
+test("thorns erupt once along the original aim after the warning", () => {
+  const g = fresh(3),
+    [a, b, c] = g.players;
+  Object.assign(a, { x: 0, y: 1 });
+  Object.assign(b, { x: 0.79, y: 1 });
+  Object.assign(c, { x: 0, y: -2 });
+  effect(g, { x: 0, y: 0 }, "lane", 1.05, 22, 0, 1);
+  ticks(g, 62);
+  assert.equal(a.hp, 100);
+  ticks(g, 2);
+  assert.deepEqual(
+    g.players.map((p) => p.hp),
+    [88, 100, 100],
+  );
+  assert.equal(g.fx.filter((f) => f.kind === "thorn").length, 1);
+  ticks(g, 30);
+  assert.equal(g.fx.length, 0);
+});
+test("sunbolt cues count actual casts even when shots disappear on contact", () => {
+  const g = fresh(),
+    p = g.players[0];
+  enemy(g, 0, p.x, p.y - 0.52);
+  input(p, { fire: true, ay: -1 });
+  step(g);
+  assert.equal(g.shots.length, 0);
+  assert.equal(p.shotsFired, 1);
+  ticks(g, 16);
+  assert.equal(p.shotsFired, 2);
+});
