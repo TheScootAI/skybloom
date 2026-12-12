@@ -5,6 +5,7 @@ import {
   rivers,
   water,
   treasure,
+  queenHome,
   bossHome,
   bounds,
 } from "./land";
@@ -23,9 +24,11 @@ export function drawMap(
     canvas.height = h;
   }
   const c = canvas.getContext("2d")!;
-  const k = full ? 3.05 : 3.45,
+  const k = full ? (h - 54) / (bounds.bottom - bounds.top) : 3.45,
     ox = full ? w / 2 : w / 2 - me.x * k,
-    oy = full ? h / 2 + 92 * k : h / 2 - me.y * k;
+    oy = full
+      ? h / 2 + (-(bounds.top + bounds.bottom) * k) / 2
+      : h / 2 - me.y * k;
   const X = (x: number) => ox + k * x,
     Y = (y: number) => oy + k * y;
   const dot = ({ x, y }: V, color: string, size: number) => {
@@ -53,7 +56,12 @@ export function drawMap(
     bg.addColorStop(i / 4, v),
   );
   c.fillStyle = bg;
-  c.fillRect(X(bounds.left), Y(bounds.top), 78 * k, 204 * k);
+  c.fillRect(
+    X(bounds.left),
+    Y(bounds.top),
+    78 * k,
+    (bounds.bottom - bounds.top) * k,
+  );
   for (const stream of rivers) {
     line(
       Array.from({ length: 79 }, (_, i) => ({
@@ -81,7 +89,8 @@ export function drawMap(
   shrines.forEach((pt, i) =>
     dot(pt, (i ? me.charm : me.perk) ? "#85efd5" : "#ffe76a", 9),
   );
-  dot(bossHome, "#ff8077", 10);
+  dot(bossHome, g.cleared ? "#85efd5" : "#ff8077", 10);
+  dot(queenHome, g.cleared ? "#ff8077" : "#9483b4", 10);
   for (const p of g.players)
     dot(
       p,
@@ -96,7 +105,9 @@ export function drawMap(
     c.fillStyle = "#fff6d4";
     for (const p of [
       ...shrines,
+      queenHome,
       bossHome,
+      { name: "Glowveil Grove", x: 0, y: -217 },
       { name: "Windmill Vale", x: 1, y: -73 },
       { name: "Start", x: 0, y: 3 },
     ]) {

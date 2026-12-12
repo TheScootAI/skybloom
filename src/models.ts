@@ -29,6 +29,8 @@ const creatures = [
   "Wisp",
   "Crownroot",
   "Scarab",
+  "Glowmoth",
+  "Vespera",
 ];
 const paints = ["", "#ffacc5", "#68d9e3", "", "#ffa42f"];
 const robes = ["", "#e74876", "#ab74ec", "#f28522"];
@@ -65,7 +67,7 @@ function tint(geometry: T.BufferGeometry, key: number, hero: boolean) {
 
 // Load during the title screen. An offline or failed fetch keeps the primitive set usable.
 const loaded = kit
-  .loadAsync(import.meta.env.BASE_URL + "grove.glb")
+  .loadAsync(import.meta.env.BASE_URL + "grove.glb?v=5")
   .catch((err) => {
     console.warn("Using the lightweight model set", err);
     return null;

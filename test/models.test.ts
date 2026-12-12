@@ -5,13 +5,13 @@ import { Mesh } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-test("the packed Blender set decodes into 17 centered painted meshes", async () => {
+test("the packed Blender set decodes into 19 centered painted meshes", async () => {
   const file = readFileSync(new URL("../public/grove.glb", import.meta.url));
   const { scene } = await new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(new Uint8Array(file).buffer, "");
   const expected =
-    "Guardian Bud Wisp Scarab Crownroot Canopy Asters Moss Toadstools Mill Sails Bridge Gate Beacon Quartz Lantern Coffer".split(
+    "Guardian Bud Wisp Scarab Crownroot Canopy Asters Moss Toadstools Mill Sails Bridge Gate Beacon Quartz Lantern Coffer Glowmoth Vespera".split(
       " ",
     );
   assert.equal(scene.children.length, expected.length);

@@ -11,6 +11,7 @@ import {
   rivers,
   nearPath,
   bossHome,
+  queenHome,
   trails,
   type Prop,
 } from "./land";
@@ -238,9 +239,13 @@ function beetle() {
   s.add(2, "#fff2cd", 0, 0.92, 0.87, 0.155, 0.77, 0.146, 0, 0, 0.91);
   return s.mesh();
 }
+function collapse(g: Game) {
+  const t = g.fx.find((f) => f.kind === "fall")?.t ?? 0;
+  return Math.max(0, 1 + 0.08 * Math.sin(34 * t) - Math.pow(t / 1.04, 3));
+}
 const landWidth = 112,
-  landHeight = 236,
-  landTop = -210;
+  landHeight = 312,
+  landTop = -286;
 function paintLand() {
   seed = 63;
   const tile = document.createElement("canvas");
@@ -261,6 +266,12 @@ function paintLand() {
   ].forEach((color, i) => grass.addColorStop(i / 6, color));
   ctx.fillStyle = grass;
   ctx.fillRect(-56, landTop, 112, landHeight);
+  const lunar = ctx.createLinearGradient(0, -183, 0, -257);
+  ["#463965", "#357b86", "#397f98", "#563d81"].forEach((v, i) =>
+    lunar.addColorStop(i / 3, v),
+  );
+  ctx.fillStyle = lunar;
+  ctx.fillRect(-56, landTop, 112, -183 - landTop);
   const dot = (
     x: number,
     y: number,
@@ -276,7 +287,7 @@ function paintLand() {
   };
   for (let j = 0; j < 16000; j++) {
     const x = random() * 112 - 56,
-      y = random() * 236 + landTop;
+      y = random() * landHeight + landTop;
     dot(
       x,
       y,
@@ -289,7 +300,7 @@ function paintLand() {
   // Larger pools of warm and cool light break up the meadow between clusters.
   for (let j = 0; j < 1400; j++) {
     const x = random() * 96 - 48,
-      y = random() * 222 - 204,
+      y = random() * 298 - 280,
       r = 1 + random() * 3.5;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     const hue = j % 2 ? "#fff388" : "#01605a";
@@ -383,7 +394,7 @@ function paintLand() {
   });
   for (let j = 0; j < 27000; j++) {
     const x = random() * 94 - 47,
-      y = random() * 216 - 201;
+      y = random() * 292 - 277;
     if (nearPath(x, y, 1.52)) continue;
     if (j % 3 === 0) {
       for (let i = 0; i < 8; i++) {
@@ -431,9 +442,15 @@ function paintLand() {
       );
     }
   }
-  for (const pt of [...shrines, bossHome]) {
-    const r = pt === bossHome ? 10 : 3.2;
-    dot(pt.x, pt.y, r, r, pt === bossHome ? "#37345db5" : "#fae6a8bc");
+  for (const pt of [...shrines, bossHome, queenHome]) {
+    const r = pt === bossHome || pt === queenHome ? 10 : 3.2;
+    dot(
+      pt.x,
+      pt.y,
+      r,
+      r,
+      pt === bossHome || pt === queenHome ? "#37345db5" : "#fae6a8bc",
+    );
     for (const rad of [r, r - 0.23, r * 0.51]) {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, rad, 0, tau);
@@ -484,8 +501,8 @@ function paintLand() {
   }
   const boundary = [
     { x: -39, y: 10 },
-    { x: -39, y: -194 },
-    { x: 39, y: -194 },
+    { x: -39, y: -270 },
+    { x: 39, y: -270 },
     { x: 39, y: 10 },
     { x: -39, y: 10 },
   ];
@@ -832,7 +849,7 @@ export class World {
       }
     this.proto = [0, 1, 2, 3]
       .map(wizard)
-      .concat([0, 1, 2].map(monster), [beetle()]);
+      .concat([0, 1, 2].map(monster), [beetle(), monster(1), monster(2)]);
     void installModels(this.proto, this.trees, () => {
       this.batches.forEach(
         (batch, i) =>
@@ -924,6 +941,13 @@ export class World {
         Math.atan2(e.ax, e.ay),
         Math.abs(Math.sin(t * (e.type === 2 ? 3 : 6) + e.id)) * 0.154,
       );
+      m.scale.copy(this.proto[4 + e.type].scale);
+      if (e.type >= 4) m.scale.x *= 0.88 + 0.12 * Math.cos(t * 9);
+      if (!e.hp) {
+        const a = collapse(g);
+        m.scale.multiplyScalar(a);
+        m.rotation.y += (1 - a) * 4;
+      }
       m.rotation.z = e.hit ? 0.25 : Math.sin(t * 4 + e.id) * 0.075;
     }
     this.pool.forEach((group, k) => {
@@ -1066,7 +1090,9 @@ function raster(
 }
 export class Software {
   island = paintLand();
-  actors = [0, 1, 2, 3].map(wizard).concat([0, 1, 2].map(monster), [beetle()]);
+  actors = [0, 1, 2, 3]
+    .map(wizard)
+    .concat([0, 1, 2].map(monster), [beetle(), monster(1), monster(2)]);
   cache = new Map<number, HTMLCanvasElement>();
   models = landscapeModels();
   objects = new Map<number, HTMLCanvasElement>();
@@ -1168,10 +1194,11 @@ export class Software {
       }
       const hero = "i" in p,
         idx = hero ? p.id - 1 : 4 + p.type;
+      if (!hero && !p.hp && collapse(g) === 0) continue;
       const a = hero ? p.i : p,
         angle = Math.round((Math.atan2(a.ax, a.ay) * 8) / Math.PI);
       const key = idx * 100 + angle;
-      const boss = idx === 6,
+      const boss = idx === 6 || idx === 9,
         l = boss ? 8 : hero ? 4.6 : 3.7,
         scale = boss ? 48 : 64;
       let sprite = this.cache.get(key);
@@ -1202,6 +1229,12 @@ export class Software {
       if (hero && p.safe && Math.cos(29 * t) < 0) c.globalAlpha = 0.6;
       if (hero && !p.hp) c.rotate(-1.25);
       if ("hit" in p && typeof p.hit === "number" && p.hit) c.rotate(0.18);
+      if (!hero && !p.hp) {
+        const a = collapse(g);
+        c.rotate((1 - a) * 0.86);
+        c.scale(a, a);
+      }
+      if (idx >= 8) c.scale(0.88 + 0.12 * Math.cos(t * 9), 1);
       const bounce = hero ? (p.walk ? 0.18 : 0.029) : idx === 7 ? 0 : 0.175;
       c.drawImage(
         sprite,

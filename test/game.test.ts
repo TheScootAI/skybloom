@@ -337,3 +337,57 @@ test("sunbolt cues count actual casts even when shots disappear on contact", () 
   ticks(g, 16);
   assert.equal(p.shotsFired, 2);
 });
+
+test("Crownroot unlocks the gate after the burst and revives the party, Vespera ends the run", () => {
+  const g = fresh(2),
+    [p, q] = g.players;
+  Object.assign(p, { x: 4, y: -178, perk: 2 });
+  q.hp = 0;
+  step(g);
+  const root = g.enemies.find((e) => e.type === 2)!;
+  Object.assign(p, { y: -190 });
+  input(p, { y: -1, dash: true });
+  ticks(g, 12);
+  assert.ok(p.y > -191);
+  root.hp = 0;
+  step(g);
+  assert.equal(g.fx[0].kind, "fall");
+  assert.equal(g.cleared, false);
+  assert.equal(q.hp, 100);
+  assert.equal(p.perk, 2);
+  ticks(g, 160);
+  assert.equal(g.cleared, true);
+  input(p, { y: -1 });
+  assert.equal(g.phase, "play");
+  ticks(g, 28);
+  assert.ok(p.y < -191);
+  Object.assign(p, road[25]);
+  step(g);
+  assert.ok(g.enemies.some((e) => e.type === 4));
+  Object.assign(p, road.at(-1));
+  step(g);
+  const queen = g.enemies.find((e) => e.type === 5)!;
+  queen.hp = 0;
+  step(g);
+  ticks(g, 120);
+  assert.equal(g.phase, "play");
+  ticks(g, 41);
+  assert.equal(g.phase, "win");
+  start(g);
+  assert.equal(g.cleared, false);
+  assert.equal(g.queen, false);
+});
+test("Glowmoth pollen locks onto the old position and can be sidestepped", () => {
+  const g = fresh(2),
+    [p, q] = g.players;
+  q.x = p.x;
+  enemy(g, 4, 0, -2).cd = 0;
+  step(g);
+  assert.equal(g.fx.filter((f) => f.kind === "dust").length, 3);
+  input(q, { x: 1 });
+  ticks(g, 55);
+  assert.equal(p.hp, 100);
+  ticks(g, 35);
+  assert.equal(p.hp, 87);
+  assert.equal(q.hp, 100);
+});

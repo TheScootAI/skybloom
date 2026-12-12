@@ -11,3 +11,34 @@ for (const sound of ["flute", "wood", "air", "pluck", "bell"] as const) {
     assert.equal(Math.abs(data[data.length - 1]), 0);
   });
 }
+
+import { Soundscape } from "../src/audio";
+import { game, player, effect } from "../src/game";
+test("each boss collapse schedules a single impact and six bells timed to the burst", () => {
+  for (const type of [2, 5]) {
+    const g = game(),
+      p = player(1, "Fern");
+    g.players = [p];
+    const track = new Soundscape(),
+      bells: number[] = [];
+    let impacts = 0;
+    Object.assign(track, {
+      play: (
+        voice: string,
+        _freq: number,
+        _gain: number,
+        _length: number,
+        delay = 0,
+      ) => {
+        if (voice === "bell") bells.push(delay);
+        if (voice === "wood" && delay === 1) impacts++;
+      },
+    });
+    effect(g, p, "fall", 2.65, 6, type);
+    track.update(g, 1);
+    track.update(g, 1);
+    assert.equal(impacts, 1);
+    assert.equal(bells.length, 6);
+    assert.ok(bells.every((t) => t >= 1 && t < 2.65));
+  }
+});

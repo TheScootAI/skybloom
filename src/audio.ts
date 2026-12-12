@@ -1,4 +1,4 @@
-import { dist, type Game } from "./game";
+import { isBoss, dist, type Game } from "./game";
 
 type Voice = "bell" | "pluck" | "wood" | "air" | "flute";
 const notes = {
@@ -293,7 +293,7 @@ export class Soundscape {
     this.active(true);
     this.musicTick(
       p.y,
-      g.enemies.some((e) => e.type === 2 && dist(e, p) < 15),
+      g.enemies.some((e) => isBoss(e.type) && dist(e, p) < 15),
     );
     if (p.walk && p.hp && !p.rush && g.time >= this.stepAt) {
       this.stepAt = g.time + 0.265;
@@ -328,7 +328,8 @@ export class Soundscape {
       const distance = dist(f, p),
         kind = f.kind;
       if (
-        distance > (kind === "lane" || kind === "thorn" ? 22 : 14) ||
+        (kind !== "fall" &&
+          distance > (kind === "lane" || kind === "thorn" ? 22 : 14)) ||
         g.time < (this.cooldown.get(kind) ?? 0)
       )
         continue;
@@ -350,6 +351,22 @@ export class Soundscape {
         case "seed":
           this.play("air", 700, 0.23 * v, 0.45, 0, 1.4);
           this.play("bell", 440, 0.22 * v, 0.47, 0, 2);
+          break;
+        case "fall": {
+          const queen = f.dx === 5;
+          this.play("wood", queen ? 258 : 171, 0.42, 0.39, 0, 0.28);
+          this.play("air", 640, 0.33, 1.5, 0, 0.3);
+          this.play("wood", 158, 0.46, 0.24, 1, 0.42);
+          (queen ? [69, 73, 76, 81, 85, 88] : [55, 62, 67, 71, 74, 79]).forEach(
+            (n, i) => this.play("bell", hz(n), 0.24, 1.5, 1.02 + i * 0.127),
+          );
+          break;
+        }
+        case "dust":
+          this.play("flute", 660, 0.19 * v, 0.84, 0, 1.53);
+          break;
+        case "spark":
+          this.play("pluck", 990, 0.2 * v, 0.49, 0, 0.5);
           break;
         case "poof":
           this.play("pluck", 600, 0.18 * v, 0.36, 0, 0.24);

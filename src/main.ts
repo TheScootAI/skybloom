@@ -1,6 +1,6 @@
 import { Soundscape } from "./audio";
 import { drawMap } from "./map";
-import { bossHome, shrines, place } from "./land";
+import { queenHome, bossHome, shrines, place } from "./land";
 import "./style.css";
 import {
   game,
@@ -140,7 +140,7 @@ function error(msg: string) {
 function guide() {
   show(
     "guide",
-    '<h2>How to play</h2><p>Follow the golden trail north to Crownroot Hollow. Explore side paths for five star caches. Visit Petal Shrine and Moonwell in either order for upgrades. Tap the minimap to see the whole valley.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
+    '<h2>How to play</h2><p>Follow the golden trail north through Crownroot Hollow. Defeat Crownroot to open Glowveil Grove, then find Vespera in the Lunar Court. Explore side paths for five star caches. Visit Petal Shrine and Moonwell in either order for upgrades. Tap the minimap to see the whole valley.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
       btn("back", "Got it", "gold"),
     true,
   );
@@ -423,7 +423,7 @@ function syncUI() {
       show(
         "finish",
         "<h2>" +
-          (win ? "Orchard restored" : "The garden fell") +
+          (win ? "Valley restored" : "The garden fell") +
           "</h2><p>" +
           Math.floor(g.time / 60) +
           ":" +
@@ -484,8 +484,8 @@ function syncUI() {
     el("wait").textContent =
       g.players.length === 1
         ? g.stage === 0
-          ? "Your blessing lasts through the boss fight."
-          : "Your charm lasts through the boss fight."
+          ? "Your blessing lasts through both boss fights."
+          : "Your charm lasts through both boss fights."
         : g.players.filter((p) => p[key]).length +
           " of " +
           g.players.length +
@@ -515,7 +515,11 @@ function atlas() {
   paused = local;
   if (paused) track.active(false);
   const me = g.players.find((p) => p.id === id)!;
-  const goal = shrines[g.stage] ?? bossHome;
+  const goal = g.cleared
+    ? queenHome
+    : g.awakened
+      ? bossHome
+      : (shrines[g.stage] ?? bossHome);
   show(
     "map",
     '<div class="atlas"><canvas id="overview" aria-label="Trail map"></canvas><div><h2>' +

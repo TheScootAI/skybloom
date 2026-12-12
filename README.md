@@ -6,7 +6,7 @@ Skybloom is a three-quarter view action RPG for one to four players, built with 
 
 ## Art and rendering
 
-The [Blender project](art/grove.blend) contains 17 editable meshes with vertex paint and baked ambient occlusion. The game loads [the compressed model pack](public/grove.glb) while the title screen is open. Three.js instances scenery in WebGL 2. Browsers without WebGL 2 rasterize the same meshes into cached sprites. The primitive set remains available while the pack loads or if the download fails.
+The [Blender project](art/grove.blend) contains 19 editable meshes with vertex paint and baked ambient occlusion. The game loads [the compressed model pack](public/grove.glb) while the title screen is open. Three.js instances scenery in WebGL 2. Browsers without WebGL 2 rasterize the same meshes into cached sprites. The primitive set remains available while the pack loads or if the download fails.
 
 To regenerate the assets from the project root with Blender 4.3 and Node.js, run the commands below. The generator writes a fresh model gallery to dist/grove.blend and an uncompressed export to dist/grove.glb. It leaves manual edits to art/grove.blend intact.
 
@@ -24,7 +24,7 @@ Walk off the road, cross either river by any of its three bridges, or double bac
 - Visit Petal Shrine and Moonwell in either order. Each player chooses a blessing at the shrine and a charm at the well. Both last for the rest of that run.
 - Look for five star caches on the side trails. Opening one heals standing teammates by up to 25 HP and adds 2 damage to everyone's Sunbolts.
 - You can run past enemy camps. To clear one, mark a group with Seedburst and hit a marked enemy with a Sunbolt. Anyone in the party can trigger the bloom.
-- Defeat Crownroot to finish the adventure. Shrines, caches and camps are optional. Starting over resets the valley.
+- Defeat Crownroot to restore the party and open the northern gate. Follow Glowveil Grove past the Glowmoths to the Lunar Court. Step sideways out of the pink pollen circles before they close. Defeat Vespera to finish the adventure. Shrines, caches and camps are optional. Starting over resets the valley.
 
 ## Controls
 

@@ -973,6 +973,38 @@ def crossings():
 
 beasts()
 crossings()
+def moth(queen):
+    size = 2.16 if queen else 1
+    def gem(x,y,z,w,h,d,c):
+        ball((x*size,y*size,z*size),(w*size,h*size,d*size),c,12,8)
+    for s in (-1,1):
+        for j in range(2):
+            x,y = s*(.83-j*.18),1.34-j*.65
+            for layer,c in enumerate(["392456", gold, "a13991" if queen else "2668ac"]):
+                gem(x,y,-.15+layer*.092,.66-j*.16-layer*.066,.52-j*.13-layer*.055,.17,c)
+            gem(x,y,.145,.21,.245,.085,"452165")
+            gem(x,y,.205,.14,.173,.078,"72fff5")
+            gem(x*.96,y+.058,.264,.05,.06,.042,ivory)
+        for j in range(6):
+            gem(s*(.18+.048*j),1.58+j*.067,.12,.036,.07,.04,gold)
+        gem(s*.45,2,.12,.106,.106,.106,"7effea")
+        if queen:
+            for i in range(6):
+                gem(s*(1.05+i*.048),.62-i*.095,-.16,.10-i*.011,.125,.09,gold)
+    gem(0,.85,0,.28,.62,.27,"412366")
+    gem(0,1.32,.23,.439,.41,.382,"53276d")
+    eyes(1.37*size,.565*size,.18*size,size,"ffdf62")
+    gem(0,1,.3,.32,.108,.192,gold)
+    gem(0,.87,.41,.132,.16,.11,"50ffe3")
+    if queen:
+        for i in range(-2,3):
+            gem(.133*i,1.70,.45,.094,.226-abs(i)*.043,.095,gold)
+        gem(0,1.754,.55,.095,.125,.08,"64fff3")
+    finish("Vespera" if queen else "Glowmoth")
+
+
+moth(False)
+moth(True)
 
 # Vertex colors remain editable in the generated Blender file.
 mat = bpy.data.materials.new("Hand-painted garden")

@@ -5,12 +5,14 @@ import {
   place,
   shrines,
   treasure,
+  queenHome,
+  gateY,
   bossHome,
   rivers,
   water,
 } from "./land";
 import { World, Software } from "./world";
-import { type Game, type V, B, dist, move } from "./game";
+import { isBoss, type Game, type V, B, dist, move } from "./game";
 import { el, mode, state, mouse, preview } from "./controls";
 let world: World | undefined, soft: Software | undefined;
 const screen = el("world") as HTMLCanvasElement;
@@ -126,7 +128,7 @@ export function render(
   }
   stage = g.stage;
   // Widen the view near Crownroot so the tall crown and the ring windup fit on a phone.
-  const crown = draw.enemies.find((e) => e.type === 2);
+  const crown = draw.enemies.find((e) => isBoss(e.type));
   const focus = crown
     ? Math.min(1, Math.max(0, (16 - dist(crown, me)) / 6))
     : 0;
@@ -203,7 +205,24 @@ export function render(
     }
     c.restore();
   }
-  const goal = shrines[g.stage] ?? bossHome;
+  const fall = g.fx.find((f) => f.kind === "fall");
+  const opened = g.fx.some((f) => f.kind === "open");
+  if (!g.cleared && Math.abs(me.y - gateY) < 16) {
+    const y = Y({ x: 4, y: gateY });
+    const mist = c.createLinearGradient(0, y - 2 * k, 0, y);
+    mist.addColorStop(0, "#a260ff00");
+    mist.addColorStop(1, "#aa65ffc4");
+    c.fillStyle = mist;
+    c.fillRect(0, y - 2 * k, w, k * 2);
+    for (let j = 0; j < w; j += 0.4 * k)
+      circle(j, y - k * ((t * 0.7 + j * 0.137) % 1.65), 0.061 * k, "#ffe6ff");
+    if (me.y < gateY + 4) label(w / 2, y - k, "Defeat Crownroot to pass");
+  }
+  const goal = g.cleared
+    ? queenHome
+    : g.awakened
+      ? bossHome
+      : (shrines[g.stage] ?? bossHome);
   const mini = el("mini") as HTMLCanvasElement;
   if (t - lastMap > 0.095) {
     drawMap(mini, g, id, false);
@@ -345,7 +364,68 @@ export function render(
       a = f.t / f.life,
       r = f.r * k;
     c.save();
-    if (f.kind === "cache") {
+    if (f.kind === "fall") {
+      const burst = Math.max(0, (f.t - 1) / 1.65),
+        charge = Math.min(1, f.t),
+        light = f.dx === 5 ? "#88fffb" : "#ffe37a";
+      c.globalAlpha = 1 - burst * burst;
+      c.shadowColor = light;
+      c.shadowBlur = 12;
+      const core = charge ** 3 * (1 - burst) ** 6;
+      circle(x, y - k * (1 - charge), k * core * 1.45, "#fffdd9");
+      if (burst > 0) circle(x, y, k * 7 * Math.sqrt(burst), "", light, 3, tilt);
+      for (let j = 0; j < 48; j++) {
+        const angle = j * 2.4 + charge * 2 + burst,
+          rad = k * ((1 - charge) * 3 + Math.sqrt(burst) * (2 + (j % 6)));
+        const lift =
+          k *
+          ((1 - charge) * (j % 5) * 0.7 +
+            Math.sin(burst * Math.PI) * (1 + (j % 4)));
+        c.save();
+        c.translate(
+          x + rad * Math.cos(angle),
+          y + rad * tilt * Math.sin(angle) - lift,
+        );
+        c.rotate(angle + burst * 5);
+        circle(
+          0,
+          0,
+          k * (0.1 + 0.08 * charge),
+          j % 3 ? light : f.dx === 5 ? "#edabff" : "#ff91b0",
+          "",
+          1,
+          0.43,
+        );
+        c.restore();
+      }
+    } else if (f.kind === "dust") {
+      protectParty();
+      circle(x, y, r, "#92227072", "#ffa9df", 2, tilt);
+      circle(x, y, r * (1 - a), "", "#fff9ac", 2, tilt);
+      for (let j = 0; j < 8; j++) {
+        const theta = (j * tau) / 8 + a * 2;
+        circle(
+          x + r * Math.cos(theta),
+          y + r * tilt * Math.sin(theta),
+          k * 0.104,
+          "#fff1bd",
+        );
+      }
+    } else if (f.kind === "spark") {
+      protectParty();
+      c.globalAlpha = 1 - a;
+      circle(x, y, r, "#ff7cc6b5", "#fffae2", 3, tilt);
+      for (let j = 0; j < 14; j++)
+        circle(
+          x + r * Math.sin(j * 2.4) * a,
+          y + r * tilt * Math.cos(j * 2.4) * a - k * a * (j % 4),
+          k * 0.092,
+          "#fffbc2",
+        );
+    } else if (f.kind === "open") {
+      c.restore();
+      continue;
+    } else if (f.kind === "cache") {
       label(x, y - k * (2 + a), "Star seed found · +2 bolt damage", "#ffea7f");
     } else if (f.kind === "heal") {
       c.globalAlpha = 1 - a * a;
@@ -396,8 +476,8 @@ export function render(
   }
   for (const e of draw.enemies) {
     const x = X(e),
-      y = Y(e) - k * (e.type === 2 ? 4.26 : 1.68);
-    if (e.hp < e.max && e.type !== 2) {
+      y = Y(e) - k * (isBoss(e.type) ? 4.26 : 1.68);
+    if (e.hp < e.max && !isBoss(e.type)) {
       c.fillStyle = "#50303a";
       c.fillRect(x - 16, y - 6, 32, 5);
       c.fillStyle = "#ff8c81";
@@ -476,13 +556,23 @@ export function render(
   }
   if (t - lastHud < 0.065) return;
   lastHud = t;
-  const boss = g.enemies.find((e) => e.type === 2 && dist(e, p) < 15);
-  el("objective").textContent = boss
-    ? "Crownroot · " + Math.ceil((100 * boss.hp) / boss.max) + "%"
-    : place(p.y);
-  el("next").textContent = boss
+  const boss = g.enemies.find((e) => isBoss(e.type) && dist(e, p) < 15);
+  el("objective").textContent = fall
+    ? (fall.dx === 5 ? "Vespera" : "Crownroot") + " defeated"
+    : opened
+      ? "Glowveil Grove opened"
+      : boss
+        ? (boss.type === 5 ? "Vespera · " : "Crownroot · ") +
+          Math.ceil((100 * boss.hp) / boss.max) +
+          "%"
+        : place(p.y);
+  el("next").textContent = fall
     ? ""
-    : goal.name + " · " + Math.ceil(dist(p, goal)) + " m";
+    : opened
+      ? "Party restored · Follow the trail north"
+      : boss
+        ? ""
+        : goal.name + " · " + Math.ceil(dist(p, goal)) + " m";
   el("objective").style.background = boss
     ? "linear-gradient(90deg,#a93640 " +
       (100 * boss.hp) / boss.max +
@@ -511,35 +601,44 @@ export function render(
   const revive = g.players.some((q) => !q.hp && dist(q, p) < 2.5 && q !== p);
   el("revive").hidden = !revive;
   el("game").classList.toggle("down", !p.hp);
-  el("tip").textContent = !p.hp
-    ? "Downed · Wait for a revive"
-    : revive
-      ? "Hold " +
-        (mode === "touch" ? "Revive" : mode === "pad" ? "X" : "E") +
-        " to revive"
-      : g.enemies.some(
-            (e) => e.type === 3 && e.charge > B.runTime && dist(e, p) < 10,
-          )
-        ? "Dodge the amber leaves"
-        : g.fx.some((f) => f.kind === "lane" && dist(f, p) < 13)
-          ? "Step away from the pink thorns"
-          : boss && g.fx.some((f) => f.kind === "ring" && f.t < 0.85)
-            ? "Dash through the root ring"
-            : g.time < 7 && !g.visited.length
-              ? mode === "touch"
-                ? "Move up with the left stick"
-                : mode === "pad"
-                  ? "Follow the trail with the left stick"
-                  : "Press W to follow the trail"
-              : !g.blooms && g.time < 16
-                ? mode === "touch"
-                  ? "Tap Seed, then push the right stick"
-                  : mode === "pad"
-                    ? "Left trigger to mark, right trigger to bloom"
-                    : "Right click to mark, then left click to bloom"
-                : g.found.length === 0 && treasure.some((pt) => dist(pt, p) < 6)
-                  ? "Walk to the chest to open it"
-                  : "";
+  el("tip").textContent =
+    fall || opened
+      ? ""
+      : !p.hp
+        ? "Downed · Wait for a revive"
+        : revive
+          ? "Hold " +
+            (mode === "touch" ? "Revive" : mode === "pad" ? "X" : "E") +
+            " to revive"
+          : g.fx.some((f) => f.kind === "dust" && dist(f, p) < 5)
+            ? "Leave the pink circles before they close"
+            : g.enemies.some((e) => e.type === 4 && dist(e, p) < 10)
+              ? "Glowmoth · Sidestep its pollen trail"
+              : g.enemies.some(
+                    (e) =>
+                      e.type === 3 && e.charge > B.runTime && dist(e, p) < 10,
+                  )
+                ? "Dodge the amber leaves"
+                : g.fx.some((f) => f.kind === "lane" && dist(f, p) < 13)
+                  ? "Step away from the pink thorns"
+                  : boss && g.fx.some((f) => f.kind === "ring" && f.t < 0.85)
+                    ? "Dash through the root ring"
+                    : g.time < 7 && !g.visited.length
+                      ? mode === "touch"
+                        ? "Move up with the left stick"
+                        : mode === "pad"
+                          ? "Follow the trail with the left stick"
+                          : "Press W to follow the trail"
+                      : !g.blooms && g.time < 16
+                        ? mode === "touch"
+                          ? "Tap Seed, then push the right stick"
+                          : mode === "pad"
+                            ? "Left trigger to mark, right trigger to bloom"
+                            : "Right click to mark, then left click to bloom"
+                        : g.found.length === 0 &&
+                            treasure.some((pt) => dist(pt, p) < 6)
+                          ? "Walk to the chest to open it"
+                          : "";
   el("keys").textContent =
     mode === "touch"
       ? ""

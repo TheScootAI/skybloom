@@ -1,4 +1,13 @@
-import { bossHome, camps, shrines, treasure, travel, wet } from "./land";
+import {
+  queenHome,
+  gateY,
+  bossHome,
+  camps,
+  shrines,
+  treasure,
+  travel,
+  wet,
+} from "./land";
 // Coordinates are ground-plane units in the camera's right and forward basis.
 export const B = {
   step: 1 / 60,
@@ -124,6 +133,8 @@ export type Game = {
   visited: number[];
   found: number[];
   awakened: boolean;
+  cleared: boolean;
+  queen: boolean;
   serial: number;
   blooms: number;
   team: number;
@@ -141,6 +152,8 @@ export function game(): Game {
     visited: [],
     found: [],
     awakened: false,
+    cleared: false,
+    queen: false,
     serial: 0,
     blooms: 0,
     team: 0,
@@ -165,10 +178,14 @@ export function effect(
 ) {
   g.fx.push({ x: p.x, y: p.y, kind, id: ++g.serial, t: 0, life, r, dx, dy });
 }
+export const isBoss = (type: number) => type === 2 || type === 5;
 export function enemy(g: Game, type: number, x: number, y: number) {
-  const hp =
-    type === 2
-      ? Math.round(1340 * (1 + 0.6 * (g.players.length - 1)))
+  const hp = isBoss(type)
+    ? Math.round(
+        (type === 5 ? 1650 : 1340) * (1 + 0.6 * (g.players.length - 1)),
+      )
+    : type === 4
+      ? 95
       : type === 3
         ? 82
         : type === 1
@@ -255,6 +272,7 @@ function discover(g: Game) {
       }
     for (let j = 0; j < camps.length; j++) {
       const camp = camps[j];
+      if (camp.y < gateY && !g.cleared) continue;
       if (g.visited.includes(j) || dist(p, camp) > 9) continue;
       g.visited.push(j);
       const n = 2 + (j % 3) + g.players.length - 1;
@@ -263,9 +281,19 @@ function discover(g: Game) {
         const x = camp.x + Math.sin(angle) * 2,
           y = camp.y + Math.cos(angle) * 2;
         const kind =
-          j > 0 && k === 0 && j % 2 ? 3 : j > 1 && k % 3 === 0 ? 1 : 0;
+          camp.y < gateY && (k === 0 || k === 3)
+            ? 4
+            : j > 0 && k === 0 && j % 2
+              ? 3
+              : j > 1 && k % 3 === 0
+                ? 1
+                : 0;
         enemy(g, kind, wet(x, y) ? camp.x : x, wet(x, y) ? camp.y : y);
       }
+    }
+    if (g.cleared && !g.queen && dist(p, queenHome) < 11.8) {
+      g.queen = true;
+      enemy(g, 5, queenHome.x, queenHome.y);
     }
     if (!g.awakened && dist(bossHome, p) < 11.8) {
       g.awakened = true;
@@ -277,7 +305,7 @@ function discover(g: Game) {
     const camp = camps[j];
     if (g.players.some((q) => dist(q, camp) < 32)) continue;
     const active = g.enemies.filter(
-      (e) => dist(e.home, camp) < 2.1 && e.type !== 2,
+      (e) => dist(e.home, camp) < 2.1 && !isBoss(e.type),
     );
     if (!active.length) continue;
     g.visited = g.visited.filter((i) => i !== j);
@@ -404,7 +432,7 @@ function ai(g: Game, e: Enemy, dt: number) {
   e.cd -= dt;
   e.mark = Math.max(0, e.mark - dt);
   e.hit = Math.max(0, e.hit - dt);
-  const leash = e.type === 2 ? 15 : 12;
+  const leash = isBoss(e.type) ? 15 : 12;
   if (l > leash || dist(e, e.home) > leash) {
     const back = dir(e, e.home);
     e.charge = 0;
@@ -413,7 +441,44 @@ function ai(g: Game, e: Enemy, dt: number) {
     return;
   }
   let speed = 0;
-  if (e.type === 3) {
+  if (e.type === 4 || e.type === 5) {
+    const queen = e.type === 5,
+      rage = queen && e.hp < e.max / 2;
+    if (e.cd <= 0) {
+      const radial = queen && e.turn++ % 2 === 1;
+      if (radial) {
+        // A rotating wreath leaves gaps between petals.
+        for (let j = 0; j < 10; j++) {
+          const angle = (j * Math.PI) / 5 + g.time;
+          effect(
+            g,
+            { x: e.x + 6 * Math.sin(angle), y: e.y + 6 * Math.cos(angle) },
+            "dust",
+            1.45,
+            1.65,
+          );
+        }
+        if (rage) effect(g, e, "ring", 3, 19);
+      } else {
+        for (const q of queen ? g.players : [p]) {
+          if (!q.hp || dist(q, e) > 15) continue;
+          const v = dir(e, q);
+          for (let j = -1; j <= 1; j++)
+            effect(
+              g,
+              { x: q.x + j * 2.5 * v.x, y: q.y + j * 2.5 * v.y },
+              "dust",
+              1.25 + j * 0.21,
+              queen ? 1.85 : 1.52,
+            );
+        }
+      }
+      e.cd = queen ? (rage ? 2.55 : 3.1) : 3.6;
+    }
+    if (l > 6) speed = queen ? 1.35 : 1.95;
+    else if (l < 2.5) speed = -1.25;
+    if (queen && l < 1.75) hurt(p, 12);
+  } else if (e.type === 3) {
     // Face the target during pursuit, then lock direction for the whole charge.
     if (e.charge > 0) {
       e.charge = Math.max(0, e.charge - dt);
@@ -489,9 +554,9 @@ function ai(g: Game, e: Enemy, dt: number) {
       vy = d.y;
     move(e, vx * dt * speed, vy * dt * speed, g.stage);
   }
-  if (e.type !== 2)
+  if (!isBoss(e.type))
     for (const o of g.enemies)
-      if (o !== e && dist(o, e) < (o.type === 2 ? 2 : 1.04)) {
+      if (o !== e && dist(o, e) < (isBoss(o.type) ? 2 : 1.04)) {
         const n = dir(o, e);
         move(e, n.x * dt * 2, n.y * dt * 2, g.stage);
       }
@@ -525,7 +590,24 @@ export function step(g: Game) {
   }
   if (g.phase !== "play") return;
   g.time += dt;
-  for (const p of g.players) act(g, p, dt);
+  const fall = g.fx.find((f) => f.kind === "fall");
+  if (fall) {
+    fall.t += dt;
+    if (fall.t >= fall.life) {
+      g.fx = [];
+      g.enemies = [];
+      if (fall.dx === 5) g.phase = "win";
+      else {
+        g.cleared = true;
+        effect(g, bossHome, "open", 3, 1);
+      }
+    }
+    return;
+  }
+  for (const p of g.players) {
+    act(g, p, dt);
+    if (!g.cleared) p.y = Math.max(p.y, gateY + 0.6);
+  }
   discover(g);
   if (g.phase !== "play") return;
   const shots = g.shots;
@@ -537,8 +619,8 @@ export function step(g: Game) {
     const target = g.enemies.find(
       (e) =>
         e.hp > 0 &&
-        (e.type !== 2 || g.players.some((p) => p.hp && dist(p, e) < 14)) &&
-        dist(s, e) < (e.type === 2 ? 1.75 : 0.78) &&
+        (!isBoss(e.type) || g.players.some((p) => p.hp && dist(p, e) < 14)) &&
+        dist(s, e) < (isBoss(e.type) ? 1.75 : 0.78) &&
         (!s.split || s.life < 0.89),
     );
     if (target) hit(g, s, target);
@@ -547,7 +629,8 @@ export function step(g: Game) {
   const bursts: Effect[] = [];
   for (const f of g.fx) {
     f.t += dt;
-    if (f.kind === "lane" && f.t >= f.life) bursts.push(f);
+    if ((f.kind === "dust" || f.kind === "lane") && f.t >= f.life)
+      bursts.push(f);
     if (f.kind === "patch")
       for (const e of g.enemies) if (dist(e, f) < f.r) mark(e, f.dx);
     for (const p of g.players) {
@@ -558,6 +641,7 @@ export function step(g: Game) {
       )
         hurt(p, 16);
       if (f.t >= f.life) {
+        if (f.kind === "dust" && dist(p, f) < f.r) hurt(p, 13);
         if (f.kind === "fruit" && dist(p, f) < f.r) hurt(p, 16);
         if (
           f.kind === "lane" &&
@@ -570,23 +654,36 @@ export function step(g: Game) {
     }
   }
   g.fx = g.fx.filter((f) => f.t < f.life);
-  for (const f of bursts) effect(g, f, "thorn", 0.29, f.r, f.dx, f.dy);
+  for (const f of bursts)
+    effect(g, f, f.kind === "dust" ? "spark" : "thorn", 0.29, f.r, f.dx, f.dy);
   for (const e of g.enemies)
     if (e.hp <= 0) {
       const killer = g.players.find((p) => p.id === e.lastHit);
       if (killer) killer.kills++;
       effect(g, e, "poof", 0.32, 1);
     }
-  const deadBoss = g.enemies.some((e) => e.type === 2 && e.hp <= 0);
+  const deadBoss = g.enemies.find((e) => isBoss(e.type) && e.hp <= 0);
+  if (deadBoss) {
+    g.fx = [];
+    g.shots = [];
+    g.enemies = [deadBoss];
+    deadBoss.hp = 0;
+    deadBoss.hit = 0;
+    deadBoss.mark = 0;
+    effect(g, deadBoss, "fall", 2.65, 6, deadBoss.type);
+    for (const p of g.players) {
+      p.hp = 100;
+      p.safe = 2;
+      p.rev = p.cd = p.rush = p.seed = p.dash = 0;
+      p.walk = false;
+      p.i = idle();
+    }
+    return;
+  }
   g.enemies = g.enemies.filter((e) => e.hp > 0);
   for (const e of g.enemies.slice()) ai(g, e, dt);
   if (!g.players.some((p) => p.hp)) {
     g.phase = "lost";
-    return;
-  }
-  if (deadBoss) {
-    g.enemies = [];
-    g.phase = "win";
     return;
   }
 }
