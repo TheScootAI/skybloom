@@ -10,7 +10,7 @@ const token = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
     n.toString(16).padStart(2, "0"),
   ).join("");
-const channel = (k: string) => "skybloom-orchard-v1-" + k;
+const channel = (k: string) => "skybloom-orchard-v2-" + k;
 
 // The creator runs the room simulation. Tabs in the same browser can
 // use BroadcastChannel directly. Other devices connect over WebRTC.

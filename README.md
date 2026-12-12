@@ -2,9 +2,18 @@
 
 [Play on GitHub Pages](https://thescootai.github.io/skybloom/)
 
-A short action RPG for one to four garden guardians. Clear the orchard, pick a blessing, and defeat the Crownroot. Use Seedburst to mark a group of enemies, then hit one with a Sunbolt. Any guardian can trigger the bloom.
+Skybloom is a three-quarter view action RPG for one to four players, built with Three.js. Follow the golden trail north through Sunpetal Woods, Windmill Vale, Moonlit Marsh and the Crystal Wilds to face Crownroot in the Hollow.
 
-![Two players on a landscape phone layout](screenshots/skybloom-phone.jpg)
+![Windmill Vale on a landscape phone layout](screenshots/skybloom-phone.jpg)
+
+## Exploring the valley
+
+Walk off the road, cross either river by any of its three bridges, or double back whenever you want. Your party can split up. Each camera follows its own guardian. Tap the minimap to find your friends. The full map pauses solo play and keeps updating during co-op.
+
+- Visit Petal Shrine and Moonwell in either order. Each player chooses a blessing at the shrine and a charm at the well. Both last for the rest of that run.
+- Look for five star caches on the side trails. Opening one heals standing teammates by up to 25 HP and adds 2 damage to everyone's Sunbolts.
+- You can run past enemy camps. To clear one, mark a group with Seedburst and hit a marked enemy with a Sunbolt. Anyone in the party can trigger the bloom.
+- Defeat Crownroot to finish the adventure. Shrines, caches and camps are optional. Starting over resets the valley.
 
 ## Controls
 
@@ -15,12 +24,13 @@ A short action RPG for one to four garden guardians. Clear the orchard, pick a b
 | Seedburst | Tap Seed or drag to aim | Right click | LT |
 | Dash | Dash | Space | South button |
 | Revive | Hold Revive nearby for two seconds | Hold E | West button |
+| Trail map | Tap minimap | M | Select / View |
 
 The Settings menu shows whether Three.js is using WebGL 2 or the software renderer. The in-game menu shows a recent frame rate. Try Battery saver to reduce resolution and shadows.
 
 ## Online rooms
 
-On GitHub Pages, choose Create Room. Share the five-character code with friends privately. Everyone joins before the host selects Start. Keep the host tab open and in the foreground. Closing it ends the room.
+On GitHub Pages, choose Create Room. Share the five-character code or room link with friends privately. Everyone joins before the host selects Start. Keep the host tab open and in the foreground. Closing it ends the room.
 
 This static build runs the simulation in the host browser. Other tabs in the same browser connect over BroadcastChannel. For separate devices, PeerJS Cloud handles signaling, then WebRTC data connections carry player inputs and snapshots. Only play with people you trust. Direct connections can expose network addresses to peers and may fail on restricted networks. Solo runs locally without signaling. Supply a secure WebSocket server URL through VITE_ROOM_URL at build time to use the dedicated protocol instead.
 
@@ -37,8 +47,8 @@ Open the Network URL printed by Vite from a phone and desktop on the same truste
 
 ## Testing and publishing
 
-Run `npm test` for combat, party constraints, revives and deterministic full runs. Run `npm run pages` to type-check, bundle with Vite, and refresh the static docs directory. GitHub Pages serves the main branch's docs folder. Commit the refreshed docs with your source changes. Use `npx vite preview --outDir dist/client` for a local preview of the static WebRTC build.
+Run `npm test` for combat, room limits, revives, both shrine orders, all trail crossings and complete simulated solo and four-player runs. Run `npm run pages` to type-check, bundle with Vite, and refresh the static docs directory. GitHub Pages serves the main branch's docs folder. Commit the refreshed docs with your source changes. Use `npx vite preview --outDir dist/client` for a local preview of the static WebRTC build.
 
-The prototype reuses a single orchard arena with changing obstacles and encounters. The screenshots use software rendering in Chromium, with the phone layout shown in an 852 × 393 viewport. They are not device benchmarks.
+The screenshots show Chromium's software renderer. The phone layout uses an 852 × 393 viewport.
 
-![The orchard on desktop](screenshots/skybloom-desktop.jpg)
+![Starting the trail in Sunpetal Woods on desktop](screenshots/skybloom-desktop.jpg)

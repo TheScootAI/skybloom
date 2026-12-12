@@ -1,6 +1,18 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { type Game, type V, rocks } from "./game";
+import { type Game, type V } from "./game";
+import {
+  scenery,
+  nearby,
+  shrines,
+  treasure,
+  water,
+  rivers,
+  nearPath,
+  bossHome,
+  trails,
+  type Prop,
+} from "./land";
 const tau = Math.PI * 2;
 export const cloaks = ["#087b86", "#df5574", "#824dc4", "#e58322"];
 let seed = 817;
@@ -198,220 +210,407 @@ function monster(k: number) {
   if (boss) m.scale.setScalar(2.06);
   return m;
 }
-function ground() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1536;
-  const c = canvas.getContext("2d")!;
-  c.translate(768, 768);
-  c.scale(60, 60);
-  const gradient = c.createRadialGradient(0, 0, 0, 0, 0, 12.8);
-  ["#c2db70", "#a8d75c", "#82c747", "#499d49"].forEach((v, i) =>
-    gradient.addColorStop(i / 3, v),
-  );
-  c.fillStyle = gradient;
-  c.fillRect(-13, -13, 26, 26);
-  function oval(
+function beetle() {
+  const s = new Shapes();
+  for (const i of [-1, 1]) {
+    for (let j = -1; j <= 1; j++)
+      s.add(4, "#392841", 0.55 * i, 0.22, 0.47 * j, 0.22, 0.24, 0.2);
+    s.add(0, "#e66c20", i * 0.325, 0.69, -0.1, 0.42, 0.57, 0.82);
+    s.add(0, "#ffce3f", i * 0.32, 1.11, -0.24, 0.26, 0.12, 0.51);
+    s.add(
+      2,
+      "#ffe399",
+      i * 0.42,
+      0.85,
+      0.56,
+      0.154,
+      0.88,
+      0.16,
+      -i * 0.38,
+      0,
+      0.51,
+    );
+  }
+  s.add(0, "#4a3347", 0, 0.62, 0.52, 0.54, 0.46, 0.46);
+  for (const i of [-1, 1])
+    s.add(0, "#ffd779", i * 0.225, 0.75, 0.92, 0.102, 0.111, 0.071);
+  s.add(2, "#fff2cd", 0, 0.92, 0.87, 0.155, 0.77, 0.146, 0, 0, 0.91);
+  return s.mesh();
+}
+const landWidth = 112,
+  landHeight = 236,
+  landTop = -210;
+function paintLand() {
+  seed = 63;
+  const tile = document.createElement("canvas");
+  tile.width = landWidth * 16;
+  tile.height = landHeight * 16;
+  const ctx = tile.getContext("2d")!;
+  ctx.scale(16, 16);
+  ctx.translate(landWidth / 2, -landTop);
+  const grass = ctx.createLinearGradient(0, 0, 0, -185);
+  [
+    "#8bc650",
+    "#91cb63",
+    "#dbbe64",
+    "#a6ba5d",
+    "#53aea0",
+    "#4a6687",
+    "#463965",
+  ].forEach((color, i) => grass.addColorStop(i / 6, color));
+  ctx.fillStyle = grass;
+  ctx.fillRect(-56, landTop, 112, landHeight);
+  const dot = (
     x: number,
     y: number,
-    w: number,
+    r: number,
     h: number,
-    col: string,
+    color: string,
     a = 0,
-  ) {
-    c.fillStyle = col;
-    c.beginPath();
-    c.ellipse(x, y, w, h, a, 0, tau);
-    c.fill();
-  }
-  for (let j = 0; j < 2200; j++)
-    oval(
-      random() * 26 - 13,
-      random() * 26 - 13,
-      0.2 + random() * 0.75,
-      0.12 + random() * 0.35,
-      j % 2 ? "#f2f17114" : "#4987510e",
-    );
-  for (let i = 0; i < 2500; i++) {
-    const t = random() * 26 - 13,
-      d = (random() + random() - 1) * 2.25;
-    const x = i % 3 ? t : Math.sin(t * 0.45) * 2.8 + d,
-      y = i % 3 ? Math.sin(t * 0.33) * 2 + d : t;
-    oval(x, y, 0.13 + random() * 0.54, 0.17 + random() * 0.35, "#f2ce8040");
-  }
-  for (let j = 0; j < 5500; j++) {
-    const x = random() * 26 - 13,
-      y = random() * 26 - 13;
-    if (
-      Math.abs(y - Math.sin(x * 0.33) * 2) < 1.5 ||
-      Math.abs(x - Math.sin(y * 0.45) * 2.8) < 1.4
-    ) {
-      oval(
-        x,
-        y,
-        0.045 + random() * 0.082,
-        0.05,
-        j % 2 ? "#db9f6555" : "#fff1ae70",
-      );
-    } else {
-      oval(x, y, 0.021, 0.085, "#538b3755", -0.47);
-      oval(x + 0.056, y, 0.019, 0.068, "#f9ff9399", 0.5);
-      if (j % 19 === 0) oval(x, y, 0.06, 0.06, "#fff9cd");
-    }
-  }
-  const t = new T.CanvasTexture(canvas);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-function garden(scene: T.Scene) {
-  const terrain = new T.Mesh(
-    new T.CircleGeometry(12.8, 96),
-    new T.MeshStandardMaterial({ map: ground() }),
-  );
-  terrain.rotation.x = -Math.PI / 2;
-  terrain.receiveShadow = true;
-  scene.add(terrain);
-  const s = new Shapes();
-  for (let i = 0; i < 84; i++) {
-    const a = (i * tau) / 84,
-      x = Math.cos(a),
-      z = Math.sin(a);
-    s.add(
-      4,
-      i % 3 ? "#c88a5c" : "#e6b877",
-      x * 12,
-      -1.45,
-      z * 12,
-      1 + random() * 0.6,
-      1.42,
-      1 + random() * 0.6,
-    );
-    s.add(
-      4,
-      i % 3 ? "#56ae41" : "#85c941",
-      x * 12.38,
-      -0.21,
-      z * 12.38,
-      0.72,
-      0.36,
-      0.82,
+  ) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, h, a, 0, tau);
+    ctx.fill();
+  };
+  for (let j = 0; j < 16000; j++) {
+    const x = random() * 112 - 56,
+      y = random() * 236 + landTop;
+    dot(
+      x,
+      y,
+      0.35 + random() * 2,
+      0.23 + random() * 1.2,
+      j % 2 ? "#fcffae12" : "#0539480f",
+      random() * 3,
     );
   }
-  for (let i = 0; i < 36; i++) {
-    const a = (i * tau) / 36,
-      x = 12.07 * Math.cos(a),
-      z = 12.07 * Math.sin(a);
-    if (Math.abs(x) < 2 || Math.abs(z) < 1.1) continue;
-    if (i % 3 === 0 && z < 6) {
-      s.add(5, bark, x, 1.26, z, 0.42, 2.6, 0.42);
-      for (let j = 0; j < 7; j++) {
-        const pink = i % 2 === 0;
-        s.add(
-          4,
-          pink
-            ? j % 2
-              ? "#ff8fa1"
-              : "#ffbfbc"
-            : j % 2
-              ? "#388e56"
-              : "#6cbb39",
-          x + Math.sin(j * 2) * 1.08,
-          2.22 + j * 0.228,
-          z + Math.cos(j * 2) * 0.9,
-          1.27,
-          1.13,
-          1.34,
+  const line = (points: V[], width: number, color: string) => {
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.stroke();
+  };
+  trails.forEach((trail, i) => {
+    const width = i ? 1.62 : 3.48;
+    line(trail, width + 1, "#85733225");
+    line(trail, width + 0.35, "#ffd5754a");
+    line(trail, width, i ? "#ecd78181" : "#eabe79c7");
+    for (let j = 1; j < trail.length; j++) {
+      const a = trail[j - 1],
+        b = trail[j];
+      const n = Math.hypot(a.x - b.x, a.y - b.y);
+      for (let q = 0; q < n * 25; q++) {
+        const t = random(),
+          x = a.x * (1 - t) + b.x * t,
+          y = a.y * (1 - t) + b.y * t;
+        const off = (random() - 0.5) * width * 1.4;
+        dot(
+          x + (off * (a.y - b.y)) / n,
+          y + (off * (b.x - a.x)) / n,
+          0.06 + random() * 0.28,
+          0.04 + random() * 0.18,
+          q % 2 ? "#ffeb9959" : "#bb82482c",
         );
       }
-    } else
-      for (let j = 0; j < 4; j++)
+    }
+  });
+  for (let j = 0; j < 27000; j++) {
+    const x = random() * 94 - 47,
+      y = random() * 216 - 201;
+    if (nearPath(x, y, 1.52)) continue;
+    dot(x, y, 0.045, 0.11, j % 3 ? "#ffe88488" : "#20475169", -0.55);
+    dot(x + 0.08, y, 0.04, 0.13, "#fff2b160", 0.48);
+  }
+  for (const stream of rivers) {
+    const points = Array.from({ length: 225 }, (_, i) => ({
+      x: i * 0.5 - 56,
+      y: water(i * 0.5 - 56, stream.y),
+    }));
+    for (const [width, col] of [
+      [7.7, "#428675"],
+      [7.25, "#deb871"],
+      [6.32, "#bcffe9"],
+      [6, "#45dcd5"],
+      [5, "#1cbdcb"],
+      [3.8, "#1998b8"],
+    ] as const)
+      line(points, width, col);
+    for (let j = 0; j < 650; j++) {
+      const x = random() * 106 - 53,
+        y = water(x, stream.y) + (random() - 0.5) * 5.92;
+      dot(
+        x,
+        y,
+        0.12 + random() * 0.41,
+        0.034,
+        j % 3 ? "#ccfff559" : "#efffffb9",
+        Math.cos((x - 4) * 0.18) * 0.23,
+      );
+    }
+  }
+  for (const pt of [...shrines, bossHome]) {
+    const r = pt === bossHome ? 10 : 3.2;
+    dot(pt.x, pt.y, r, r, pt === bossHome ? "#37345db5" : "#fae6a8bc");
+    for (const rad of [r, r - 0.23, r * 0.51]) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, rad, 0, tau);
+      ctx.strokeStyle = "#fff6ab97";
+      ctx.lineWidth = 0.078;
+      ctx.stroke();
+    }
+    for (let j = 0; j < 16; j++) {
+      const a = (j * tau) / 16;
+      dot(
+        pt.x + Math.sin(a) * r * 0.7,
+        pt.y + Math.cos(a) * r * 0.7,
+        r * 0.032,
+        r * 0.19,
+        "#fff3c353",
+        -a,
+      );
+    }
+  }
+  for (const o of scenery) {
+    const r =
+      (o.kind < 5 ? 2.25 : o.kind === 10 ? 2.1 : o.kind === 9 ? 1.56 : 0.64) *
+      o.s;
+    if (o.kind !== 8) {
+      dot(o.x + r * 0.28, o.y, r, r * 0.78, "#0b3e4136", -0.28);
+      dot(o.x, o.y, r * 0.65, r * 0.44, "#0a384636");
+    }
+  }
+  const boundary = [
+    { x: -39, y: 10 },
+    { x: -39, y: -194 },
+    { x: 39, y: -194 },
+    { x: 39, y: 10 },
+    { x: -39, y: 10 },
+  ];
+  line(boundary, 0.18, "#fff9b5a6");
+  return tile;
+}
+function landscapeModels() {
+  const s = new Shapes(),
+    meshes: T.Mesh[] = [];
+  for (const palette of [
+    ["#206148", "#3b9248", "#7abd3a", "#b2d855"],
+    ["#a94462", "#ec7895", "#ffacb0", "#ffdfc4"],
+    ["#174662", "#236074", "#2e9484", "#77dfb6"],
+    ["#463e9c", "#755bcc", "#6c97ef", "#89faf7"],
+    ["#a34e2e", "#df832f", "#f5b63b", "#ffdb75"],
+  ]) {
+    if (meshes.length === 3) {
+      for (let i = 0; i < 6; i++) {
+        const a = (i * tau) / 6;
+        s.add(
+          2,
+          palette[i % 4],
+          Math.cos(a) * 0.55,
+          1.02,
+          Math.sin(a) * 0.55,
+          0.45,
+          1.55 + i * 0.17,
+          0.46,
+          -0.33,
+          -a,
+        );
+      }
+      s.add(2, "#96f5fa", 0, 1.95, 0, 0.54, 3.88, 0.54);
+    } else {
+      s.add(5, bark, 0, 1.47, 0, 0.49, 3, 0.43);
+      for (let j = 0; j < 5; j++) {
+        const a = (tau * j) / 5;
+        s.add(
+          5,
+          bark,
+          Math.cos(a) * 0.39,
+          1.92,
+          Math.sin(a) * 0.39,
+          0.2,
+          1.7,
+          0.2,
+          -0.68,
+          -a,
+        );
         s.add(
           4,
-          j % 2 ? "#247e53" : "#509e36",
-          x + random() - 0.5,
-          0.3,
-          z + random() - 0.5,
-          0.63,
-          0.41 + random() * 0.4,
-          0.64,
+          palette[j % 2],
+          Math.cos(a) * 1.03,
+          2.5 + (j % 2) * 0.28,
+          Math.sin(a) * 1.03,
+          1.35,
+          1.04,
+          1.29,
         );
-  }
-  scene.add(s.mesh());
-  for (let n = 0; n < 5; n++) {
-    for (let i = 0; i < 55; i++) {
-      let a = random() * tau,
-        r = 8 + random() * 4.4,
-        x = Math.cos(a) * r,
-        z = Math.sin(a) * r;
-      const h = 0.12 + random() * 0.24;
-      s.add(4, "#619c27", x, 0.09, z, 0.09, h, 0.095, 0.44);
-      s.add(
-        4,
-        ["#fff7c9", "#ff765f", "#ffb819", "#ff95be", "#fffefa"][i % 5],
-        x,
-        h,
-        z,
-        0.124,
-        0.099,
-        0.125,
-      );
-      s.add(4, "#ffb725", x, h + 0.082, z, 0.06);
+        s.add(
+          4,
+          palette[2],
+          Math.cos(a) * 0.9,
+          3.5,
+          Math.sin(a) * 0.9,
+          1.23,
+          1.04,
+          1.14,
+        );
+      }
+      s.add(4, palette[3], 0.02, 4.18, 0, 1.47, 0.97, 1.47);
+      for (let j = 0; j < 23; j++) {
+        const a = j * 2.4;
+        s.add(
+          4,
+          palette[3],
+          1.67 * Math.cos(a),
+          3.74 + 0.35 * Math.sin(j * 4),
+          1.67 * Math.sin(a),
+          0.32,
+          0.24,
+          0.29,
+        );
+      }
     }
-    const batch = s.mesh();
-    batch.castShadow = false;
-    scene.add(batch);
+    meshes.push(s.mesh());
   }
-  for (const x of [-1.65, 1.65]) {
-    s.add(5, "#ebc88e", x, 0.88, -11.62, 0.39, 1.76, 0.4);
-    s.add(3, ivory, x, 1.75, -11.62, 0.8, 0.23, 0.8);
-    s.add(0, gold, x, 2, -11.62, 0.23);
+  for (let j = 0; j < 9; j++) {
+    const a = (j * tau) / 9;
+    s.add(
+      4,
+      j % 2 ? "#338f4b" : "#709e32",
+      0.4 * Math.sin(a),
+      0.26,
+      0.4 * Math.cos(a),
+      0.42,
+      0.35,
+      0.37,
+    );
+    s.add(
+      4,
+      j % 2 ? "#ff879d" : "#fff1ac",
+      0.48 * Math.sin(a),
+      0.54,
+      0.48 * Math.cos(a),
+      0.145,
+    );
+    s.add(4, gold, 0.48 * Math.sin(a), 0.64, 0.48 * Math.cos(a), 0.071);
   }
-  for (let n = 0; n < 10; n++)
+  meshes.push(s.mesh());
+  s.add(4, "#637386", 0, 0.34, 0, 0.73, 0.61, 0.6);
+  s.add(4, "#93bd57", -0.07, 0.69, 0, 0.58, 0.27, 0.55);
+  meshes.push(s.mesh());
+  for (let j = 0; j < 4; j++) {
+    const x = Math.sin(j * 2) * 0.36,
+      z = Math.cos(j * 2) * 0.38,
+      h = 0.24 + j * 0.115;
+    s.add(1, ivory, x, h * 0.5, z, 0.087, h, 0.087);
+    s.add(0, j % 2 ? "#ff644d" : "#f9ae3e", x, h, z, 0.26, 0.158, 0.26);
+    s.add(0, ivory, x + 0.022, h + 0.13, z, 0.08, 0.037, 0.075);
+  }
+  meshes.push(s.mesh());
+  for (let j = -7; j <= 7; j++)
     s.add(
       3,
-      n % 2 ? "#cb8250" : "#e39f62",
+      j % 2 ? "#d28748" : "#eead64",
       0,
-      -0.01,
-      -12.35 - n * 0.43,
-      3.25,
-      0.2,
-      0.4,
+      0.075,
+      j * 0.53,
+      4.4,
+      0.15,
+      0.51,
     );
-  s.add(5, "#fff0bf", 0, 1.9, -16, 1.84, 4, 1.84);
-  s.add(2, "#bf4924", 0, 4.85, -16, 1.65, 2.24, 1.65);
-  s.add(4, "#64b73e", 0, -0.64, -16, 4, 0.78, 3.24);
-  s.add(0, bark, 0, 0.52, -14.22, 0.5, 0.86, 0.18);
-  scene.add(s.mesh());
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI * 0.5;
+  for (const x of [-2.22, 2.22]) {
+    s.add(3, bark, x, 0.54, 0, 0.185, 0.17, 8);
+    for (const z of [-3.8, -1.9, 0, 1.9, 3.8]) {
+      s.add(1, bark, x, 0.49, z, 0.18, 1.12, 0.18);
+      s.add(0, gold, x, 1.07, z, 0.194);
+    }
+  }
+  meshes.push(s.mesh());
+  // Two pillars frame the open, walkable shrine.
+  for (const x of [-1.57, 1.57]) {
+    s.add(5, "#e9cea3", x, 1.3, 0, 0.4, 2.65, 0.4);
+    for (const h of [0.27, 2.46]) s.add(1, gold, x, h, 0, 0.47, 0.23, 0.47);
+    s.add(0, "#fff6a6", x, 2.93, 0, 0.315);
+  }
+  s.add(3, "#fff1c3", 0, 3.36, 0, 4.37, 0.38, 0.77);
+  s.add(3, "#139091", 0, 3.69, 0, 4.78, 0.32, 0.92);
+  s.add(4, gold, 0, 3.63, 0.33, 0.47, 0.55, 0.33);
+  for (let j = 0; j < 7; j++)
+    s.add(
+      4,
+      "#ff95b5",
+      Math.cos((j * tau) / 7) * 0.53,
+      3.65 + Math.sin((j * tau) / 7) * 0.56,
+      0.38,
+      0.29,
+    );
+  meshes.push(s.mesh());
+  s.add(5, "#fff1cb", 0, 2.4, 0, 1.84, 4.8, 1.84);
+  s.add(2, "#c34327", 0, 5.84, 0, 1.76, 2.54, 1.76);
+  s.add(3, bark, 0, 0.69, 1.71, 0.95, 1.38, 0.22);
+  s.add(0, bark, 0, 1.28, 1.67, 0.46, 0.48, 0.23);
+  for (const x of [-1, 1]) s.add(3, "#256378", x, 2.63, 1.24, 0.44, 0.7, 0.29);
+  meshes.push(s.mesh());
+  s.add(1, bark, 0, 0.59, 0, 0.08, 1.2, 0.08);
+  s.add(5, "#fecc52", 0, 1.37, 0, 0.29, 0.51, 0.27);
+  s.add(2, "#166980", 0, 1.82, 0, 0.43, 0.43, 0.43);
+  meshes.push(s.mesh());
+  s.add(5, "#ede2b4", 0, 1, 0, 0.53, 2, 0.48);
+  s.add(3, ivory, 0, 2, 0, 1.11, 0.32, 1.11);
+  s.add(0, "#78ced8", 0, 2.46, 0, 0.34, 0.55, 0.34);
+  meshes.push(s.mesh());
+  for (const x of [-1, 1]) s.add(3, gold, x * 0.54, 0.51, 0, 0.14, 1, 0.9);
+  s.add(3, bark, 0, 0.51, 0, 1.32, 0.87, 0.84);
+  s.add(3, gold, 0, 0.53, 0.44, 1.34, 0.12, 0.08);
+  s.add(3, ivory, 0, 0.58, 0.48, 0.22, 0.28, 0.08);
+  meshes.push(s.mesh());
+  for (let j = 0; j < 4; j++) {
+    const a = (j * tau) / 4;
     s.add(
       3,
       bark,
-      1.28 * Math.sin(a),
-      1.28 * Math.cos(a),
+      1.36 * Math.sin(a),
+      1.36 * Math.cos(a),
       0,
-      0.14,
-      2.65,
-      0.18,
+      0.148,
+      2.81,
+      0.15,
       -a,
     );
     s.add(
       3,
-      "#ffde97",
-      1.65 * Math.sin(a),
-      1.65 * Math.cos(a),
+      "#fff7be",
+      1.79 * Math.sin(a),
+      1.79 * Math.cos(a),
       0.01,
       0.68,
-      1.69,
-      0.08,
+      1.82,
+      0.09,
       -a,
     );
   }
-  s.add(0, bark, 0, 0, 0.14, 0.255);
-  const mill = s.mesh();
-  mill.position.set(0, 3.65, -14.31);
-  scene.add(mill);
-  return mill;
+  s.add(0, gold, 0, 0, 0.12, 0.26);
+  meshes.push(s.mesh());
+  return meshes;
+}
+function visible(g: Game, center: V, w: number, h: number, k: number) {
+  const list = nearby(center.x, center.y, w / k / 2 + 4, h / k / 0.766 / 2 + 8);
+  treasure.forEach((p, j) => {
+    if (!g.found.includes(j) && Math.abs(center.y - p.y) < 20)
+      list.push({ ...p, kind: 13, s: 1, r: 0 });
+  });
+  return list;
+}
+function faded(o: Prop, g: Game) {
+  if (o.kind > 4 && o.kind !== 10 && o.kind !== 9) return false;
+  return g.players.some(
+    (p) =>
+      Math.abs(p.x - o.x) < 2.35 * o.s &&
+      p.y <= o.y + 0.55 &&
+      p.y > o.y - (o.kind === 10 ? 8 : 5.5) * o.s,
+  );
 }
 export class World {
   renderer: T.WebGLRenderer;
@@ -419,9 +618,9 @@ export class World {
   camera = new T.OrthographicCamera(-16, 16, 9, -9, 0.1, 130);
   proto: T.Mesh[] = [];
   pool: T.Mesh[][] = [];
-  items: T.Mesh[] = [];
-  mill: T.Mesh;
-  stage = -1;
+  trees = landscapeModels();
+  batches: T.InstancedMesh[] = [];
+  sun: T.DirectionalLight;
   count: number[] = [];
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new T.WebGLRenderer({
@@ -433,7 +632,8 @@ export class World {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     const light = new T.DirectionalLight(0xffefd1, 2.03);
-    light.position.set(-9, 18, 7);
+    this.sun = light;
+    this.scene.add(light.target);
     light.castShadow = true;
     Object.assign(light.shadow.camera, {
       left: -18,
@@ -444,21 +644,32 @@ export class World {
     });
     light.shadow.mapSize.set(1024, 1024);
     this.scene.add(light, new T.HemisphereLight(0xfff4ec, 0xc2dcff, 1.79));
-    this.mill = garden(this.scene);
-    this.proto = [0, 1, 2, 3].map(wizard).concat([0, 1, 2].map(monster));
-    const s = new Shapes();
-    s.add(5, "#fbeaaf", 0, 0.4, 0, 0.89, 0.8, 0.89);
-    s.add(1, "#d3b784", 0, 0.78, 0, 0.84, 0.19, 0.84);
-    for (let j = 0; j < 9; j++)
-      s.add(
-        4,
-        j % 2 ? "#feb145" : "#ff6476",
-        0.48 * Math.cos(j),
-        1 + random() * 0.22,
-        0.48 * Math.sin(j),
-        0.266,
-      );
-    this.proto.push(s.mesh());
+    const tex = new T.CanvasTexture(paintLand());
+    tex.colorSpace = T.SRGBColorSpace;
+    const ground = new T.Mesh(
+      new T.PlaneGeometry(landWidth, landHeight),
+      new T.MeshStandardMaterial({ map: tex }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.z = landTop + landHeight / 2;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+    const dim = mat.clone();
+    dim.transparent = true;
+    dim.opacity = 0.25;
+    dim.depthWrite = false;
+    for (const material of [mat, dim])
+      for (const mesh of this.trees) {
+        const batch = new T.InstancedMesh(mesh.geometry, material, 300);
+        batch.frustumCulled = false;
+        batch.castShadow = material === mat;
+        batch.receiveShadow = true;
+        this.batches.push(batch);
+        this.scene.add(batch);
+      }
+    this.proto = [0, 1, 2, 3]
+      .map(wizard)
+      .concat([0, 1, 2].map(monster), [beetle()]);
   }
   resize(w: number, h: number, low: boolean) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 0.85 : 1.65));
@@ -479,6 +690,26 @@ export class World {
     return m;
   }
   draw(g: Game, center: V, w: number, h: number, scale: number, t: number) {
+    this.sun.position.set(center.x - 9, 18, center.y + 7);
+    this.sun.target.position.set(center.x, 0, center.y);
+    const matrix = new T.Matrix4();
+    for (const batch of this.batches) batch.count = 0;
+    for (const o of visible(g, center, w, h, scale)) {
+      const offset = faded(o, g) ? this.trees.length : 0;
+      const batch = this.batches[o.kind + offset];
+      if (batch.count >= 300) continue;
+      matrix.makeScale(o.s, o.s, o.s);
+      matrix.setPosition(o.x, 0, o.y);
+      batch.setMatrixAt(batch.count++, matrix);
+      if (o.kind === 10) {
+        const blade = this.batches[14 + offset];
+        matrix.makeRotationZ(t * 0.72).scale(new T.Vector3(o.s, o.s, o.s));
+        matrix.setPosition(o.x, 4.55 * o.s, o.y + 1.92 * o.s);
+        blade.setMatrixAt(blade.count++, matrix);
+      }
+    }
+    for (const batch of this.batches)
+      if (batch.count) batch.instanceMatrix.needsUpdate = true;
     this.count = this.proto.map(() => 0);
     const cam = this.camera,
       angle = (50 * Math.PI) / 180;
@@ -493,8 +724,6 @@ export class World {
     cam.top = h / 2 / scale;
     cam.bottom = -cam.top;
     cam.updateProjectionMatrix();
-    this.mill.rotation.z = t * 0.55;
-    for (const [x, y] of rocks(g.stage)) this.actor(7, { x, y }, 0, 0);
     for (const p of g.players) {
       const m = this.actor(
         p.id - 1,
@@ -631,30 +860,37 @@ function raster(
   return canvas;
 }
 export class Software {
-  island: HTMLCanvasElement;
-  mill: HTMLCanvasElement;
-  actors: T.Mesh[];
+  island = paintLand();
+  actors = [0, 1, 2, 3].map(wizard).concat([0, 1, 2].map(monster), [beetle()]);
   cache = new Map<number, HTMLCanvasElement>();
-  constructor() {
-    const scene = new T.Scene(),
-      mill = garden(scene);
-    scene.remove(mill);
-    this.island = raster(scene.children as T.Mesh[], 2048, 58);
-    this.mill = raster([mill], 384, 62, 0, 192);
-    this.actors = [0, 1, 2, 3].map(wizard).concat([0, 1, 2].map(monster));
-    const s = new Shapes();
-    s.add(5, "#dcbd96", 0, 0.45, 0, 0.88, 0.87, 0.84);
-    s.add(1, "#f6d5af", 0, 0.85, 0, 0.84, 0.21, 0.84);
-    for (let i = 0; i < 9; i++)
-      s.add(
-        4,
-        i % 2 ? "#ff8092" : "#f9c331",
-        0.47 * Math.cos(i * 3),
-        1.1,
-        0.46 * Math.sin(i * 3),
-        0.27,
+  models = landscapeModels();
+  objects = new Map<number, HTMLCanvasElement>();
+  sprite(kind: number) {
+    const size =
+      kind === 8
+        ? 10
+        : kind === 10
+          ? 15
+          : kind === 14
+            ? 7
+            : [5, 6, 7, 11, 13].includes(kind)
+              ? 3
+              : kind === 12
+                ? 5
+                : 9;
+    let img = this.objects.get(kind);
+    if (!img) {
+      const m = this.models[kind];
+      img = raster(
+        [m],
+        size * 48,
+        48,
+        0,
+        size * 48 * (kind === 8 || kind === 14 ? 0.5 : 0.69),
       );
-    this.actors.push(s.mesh());
+      this.objects.set(kind, img);
+    }
+    return { img, size };
   }
   draw(
     c: CanvasRenderingContext2D,
@@ -664,21 +900,60 @@ export class Software {
     k: number,
     t: number,
   ) {
-    const w = (2048 * k) / 58;
-    c.drawImage(this.island, x - w / 2, y - w / 2, w, w);
-    c.save();
-    c.translate(x, y - k * (14.31 * sn + 3.65 * cs));
-    c.scale(1, cs);
-    c.rotate(-t * 0.55);
-    c.scale(1, 1 / cs);
-    c.drawImage(this.mill, -3.1 * k, -3.1 * k, 6.2 * k, 6.2 * k);
-    c.restore();
+    const width = c.canvas.width / c.getTransform().a,
+      height = c.canvas.height / c.getTransform().d;
+    c.drawImage(
+      this.island,
+      (landWidth * 0.5 - x / k) * 16,
+      (-landTop - y / k / sn) * 16,
+      (width / k) * 16,
+      (height / k / sn) * 16,
+      0,
+      0,
+      width,
+      height,
+    );
+    const center = { x: (width / 2 - x) / k, y: (height / 2 - y) / k / sn };
     const stack = [
       ...g.players,
       ...g.enemies,
-      ...rocks(g.stage).map(([x, y]) => ({ x, y, type: 3, ax: 0, ay: 1 })),
+      ...visible(g, center, width, height, k),
     ];
-    for (const p of stack.sort((a, b) => a.y - b.y)) {
+    const order = (p: V) => ("kind" in p && p.kind === 8 ? -1000 : p.y);
+    for (const p of stack.sort((a, b) => order(a) - order(b))) {
+      const px = x + p.x * k,
+        py = y + p.y * k * sn;
+      if (
+        px < -4 * k ||
+        px > width + 4 * k ||
+        py < -4 * k ||
+        py > height + 7 * k
+      )
+        continue;
+      if ("kind" in p) {
+        if (
+          [5, 6, 7, 11].includes(p.kind) &&
+          (px < -k || px > width + k || py < -k || py > height + 2 * k)
+        )
+          continue;
+        const { img, size } = this.sprite(p.kind),
+          l = size * p.s * k;
+        c.save();
+        c.translate(x + p.x * k, y + p.y * k * sn);
+        if (faded(p, g)) c.globalAlpha = 0.3;
+        c.drawImage(img, -l / 2, -l * (p.kind === 8 ? 0.5 : 0.69), l, l);
+        if (p.kind === 10) {
+          const blade = this.sprite(14),
+            d = blade.size * k * p.s;
+          c.translate(0, (1.92 * sn - 4.55 * cs) * k * p.s);
+          c.scale(1, cs);
+          c.rotate(-t * 0.72);
+          c.scale(1, 1 / cs);
+          c.drawImage(blade.img, -d / 2, -d / 2, d, d);
+        }
+        c.restore();
+        continue;
+      }
       const hero = "i" in p,
         idx = hero ? p.id - 1 : 4 + p.type;
       const a = hero ? p.i : p,

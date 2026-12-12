@@ -61,7 +61,7 @@ game.oncontextmenu = (e) => e.preventDefault();
 game.onpointerdown = (e) => {
   if (!active()) return;
   const b = (e.target as HTMLElement).closest("button");
-  if (b?.id === "pause") return;
+  if (b?.id === "pause" || b?.id === "map") return;
   if (
     e.pointerType === "mouse" &&
     !b &&
@@ -188,6 +188,10 @@ export function gamepad() {
   use("pad");
   if (hit(9) || hit(1)) {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
+    return;
+  }
+  if (hit(8)) {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyM" }));
     return;
   }
   if (!active()) {

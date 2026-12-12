@@ -1,5 +1,18 @@
+import { drawMap } from "./map";
+import { bossHome, shrines, place } from "./land";
 import "./style.css";
-import { game, player, start, input, step, B, type Game } from "./game";
+import {
+  game,
+  player,
+  start,
+  input,
+  step,
+  B,
+  rewards,
+  rewardKey,
+  choose,
+  type Game,
+} from "./game";
 import { state, el, mode, reset, consume, gamepad } from "./controls";
 import { init, render, rendererName } from "./view";
 import { Link } from "./net";
@@ -15,16 +28,21 @@ let g = game(),
   last = "",
   sound = true,
   low = false,
+  largeSticks = false,
   name = "",
   audio: AudioContext | undefined,
   lastSound = 0;
 try {
+  largeSticks = localStorage.skyLarge === "1";
   low = localStorage.skyQuality === "low";
   sound = localStorage.skySound !== "off";
   name = localStorage.skyName || "";
 } catch {}
+el("game").classList.toggle("large", largeSticks);
 function save() {
+  el("game").classList.toggle("large", largeSticks);
   try {
+    localStorage.skyLarge = largeSticks ? "1" : "0";
     localStorage.skyName = name;
     localStorage.skySound = sound ? "on" : "off";
     localStorage.skyQuality = low ? "low" : "high";
@@ -84,6 +102,11 @@ const bind = (id: string, fn: () => void) => {
 function close() {
   page = "";
   el("shade").hidden = true;
+  if (paused) {
+    frames = 0;
+    stamp = performance.now();
+    before = stamp;
+  }
   paused = false;
   reset();
 }
@@ -112,7 +135,7 @@ function error(msg: string) {
 function guide() {
   show(
     "guide",
-    '<h2>How to play</h2><p>Save the orchard from the Crownroot. Clear each wave, pick a blessing and dodge the expanding roots.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
+    '<h2>How to play</h2><p>Follow the golden trail north to Crownroot Hollow. Explore side paths for five star caches. Visit Petal Shrine and Moonwell in either order for upgrades. Tap the minimap to see the whole valley.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
       btn("back", "Got it", "gold"),
     true,
   );
@@ -138,6 +161,15 @@ function settings(play = false) {
       "</p>" +
       btn("audio", "Sound   ·   " + (sound ? "On" : "Off")) +
       btn("quality", "Graphics   ·   " + (low ? "Battery saver" : "High")) +
+      (mode === "touch"
+        ? btn(
+            "thumb",
+            "Joysticks   ·   " + (largeSticks ? "Large" : "Standard"),
+          )
+        : "") +
+      (play && g.players.some((p) => p.id === id && (p.perk || p.charm))
+        ? '<small id="loadout"></small>'
+        : "") +
       (play
         ? '<div class="row">' +
           btn("quit", "Leave", "small") +
@@ -155,10 +187,24 @@ function settings(play = false) {
     save();
     settings(play);
   });
+  if (mode === "touch")
+    bind("thumb", () => {
+      largeSticks = !largeSticks;
+      save();
+      settings(play);
+    });
+  const current = g.players.find((p) => p.id === id);
+  if (play && current && (current.perk || current.charm))
+    el("loadout").textContent = [
+      rewards[0][current.perk - 1]?.[0],
+      rewards[1][current.charm - 1]?.[0],
+    ]
+      .filter(Boolean)
+      .join(" · ");
   if (play) bind("quit", home);
   bind("back", close);
 }
-function roomForm(join: boolean) {
+function roomForm(join: boolean, invite = "") {
   const title = join ? "Join Room" : "Create Room";
   show(
     "form",
@@ -177,6 +223,7 @@ function roomForm(join: boolean) {
   n.value = name;
   const code = el("code") as HTMLInputElement | null;
   if (code) {
+    code.value = invite;
     code.oninput = () => {
       code.value = code.value.toUpperCase().replace(/\s/g, "");
     };
@@ -216,7 +263,7 @@ function roomForm(join: boolean) {
     }
     name = n.value.trim();
     save();
-    const key = code?.value;
+    const key = code?.value.toUpperCase();
     show("waiting", "<h2>Connecting…</h2>" + btn("back", "Cancel"));
     bind("back", home);
     local = false;
@@ -236,6 +283,7 @@ function syncUI() {
   const leader = g.players[0]?.id === id;
   const tag =
     g.phase +
+    (g.phase === "pick" ? g.stage : "") +
     (g.phase === "lobby"
       ? JSON.stringify(g.players.map((p) => p.name)) + leader
       : ["win", "lost"].includes(g.phase)
@@ -248,7 +296,9 @@ function syncUI() {
       el("game").hidden = true;
       show(
         "lobby",
-        '<h2>Private room</h2><div id="codeText"></div><div id="roster"></div><p>' +
+        '<h2>Private room</h2><div class="invite"><span id="codeText"></span>' +
+          btn("invite", "Copy link", "small") +
+          '</div><div id="roster"></div><p>' +
           g.players.length +
           " of 4 guardians" +
           (leader ? "" : " · Waiting for host") +
@@ -258,6 +308,24 @@ function syncUI() {
           "</div>",
       );
       el("codeText").textContent = link?.code || "";
+      bind("invite", async () => {
+        const url = new URL(location.href);
+        url.search = "";
+        url.hash = "room=" + link?.code;
+        const b = el("invite");
+        try {
+          await navigator.clipboard.writeText(url.href);
+          b.textContent = "Copied";
+          setTimeout(() => (b.textContent = "Copy link"), 2000);
+        } catch {
+          const field = document.createElement("input");
+          field.readOnly = true;
+          field.value = url.href;
+          field.setAttribute("aria-label", "Room link");
+          b.replaceWith(field);
+          field.select();
+        }
+      });
       if (!server)
         el("roster").insertAdjacentHTML(
           "afterend",
@@ -278,30 +346,30 @@ function syncUI() {
       el("home").hidden = true;
       el("game").hidden = false;
       init();
+      before = performance.now();
       lastSound = 0;
+      frames = 0;
+      stamp = performance.now();
       note(520);
       note(780, 0.04, 0.3, 0.15);
     } else if (g.phase === "pick") {
-      const perks = ["Forked Light", "Wild Roots", "Spring Step"],
-        detail = [
-          "Sunbolts split toward two more targets.",
-          "Each bloom marks another nearby enemy.",
-          "Dashing leaves a patch that marks enemies.",
-        ];
+      const perks = rewards[g.stage];
       show(
         "pick",
-        '<h2>Choose a blessing</h2><p id="wait"></p><div class="perks">' +
+        "<small>" +
+          (g.stage === 0 ? "Petal Shrine" : "Moonwell") +
+          "</small><h2>" +
+          (g.stage === 0 ? "Choose a blessing" : "Choose a charm") +
+          '</h2><p id="wait"></p><div class="perks">' +
           perks
-            .map((n, i) =>
-              btn("perk" + i, n + "<span>" + detail[i] + "</span>"),
-            )
+            .map((n, i) => btn("perk" + i, n[0] + "<span>" + n[1] + "</span>"))
             .join("") +
           "</div>",
         true,
       );
       perks.forEach((n, i) =>
         bind("perk" + i, () => {
-          if (local) g.players[0].perk = i + 1;
+          if (local) choose(g, g.players[0], i + 1);
           else link?.send({ op: "pick", perk: i + 1 });
         }),
       );
@@ -319,13 +387,27 @@ function syncUI() {
           g.blooms +
           " blooms   ·   " +
           g.team +
-          " shared</p>" +
+          " shared · " +
+          g.found.length +
+          "/5 caches</p><div id='recap'></div>" +
           (leader
             ? btn("retry", win ? "Play again" : "Try again", "gold")
             : "<p>Waiting for the host</p>") +
           (leader && !local ? btn("lobby", "Back to room") : "") +
           btn("exit", "Main menu", "small"),
       );
+      for (const p of g.players) {
+        const row = document.createElement("div");
+        row.textContent =
+          p.name +
+          " · " +
+          p.kills +
+          " defeated · " +
+          p.blooms +
+          " blooms" +
+          (p.healing ? " · " + p.healing + " HP restored" : "");
+        el("recap").append(row);
+      }
       if (leader) {
         bind("retry", () => {
           if (local) {
@@ -353,14 +435,19 @@ function syncUI() {
     }
   }
   if (g.phase === "pick") {
+    const key = rewardKey(g);
     el("wait").textContent =
-      g.players.filter((p) => p.perk).length +
-      " of " +
-      g.players.length +
-      " ready · " +
-      Math.ceil(g.wait) +
-      "s";
-    const pick = g.players.find((p) => p.id === id)?.perk;
+      g.players.length === 1
+        ? g.stage === 0
+          ? "Your blessing lasts through the boss fight."
+          : "Your charm lasts through the boss fight."
+        : g.players.filter((p) => p[key]).length +
+          " of " +
+          g.players.length +
+          " ready · " +
+          Math.ceil(g.wait) +
+          "s";
+    const pick = g.players.find((p) => p.id === id)?.[key];
     for (let i = 0; i < 3; i++)
       el("perk" + i).classList.toggle("gold", pick === i + 1);
   }
@@ -374,11 +461,59 @@ bind("solo", () => {
 bind("guide", guide);
 bind("prefs", () => settings());
 bind("pause", () => settings(true));
+function atlas() {
+  if (page === "map") {
+    close();
+    return;
+  }
+  if (g.phase !== "play" || page) return;
+  paused = local;
+  const me = g.players.find((p) => p.id === id)!;
+  const goal = shrines[g.stage] ?? bossHome;
+  show(
+    "map",
+    '<div class="atlas"><canvas id="overview" aria-label="Trail map"></canvas><div><h2>' +
+      place(me.y) +
+      "</h2><p>Follow the gold trail to " +
+      goal.name +
+      ".</p><p>White marks your position. Blue marks your party.</p><p>" +
+      g.found.length +
+      " of 5 star caches · +" +
+      2 * g.found.length +
+      " bolt damage</p>" +
+      (local ? "" : "<small>The party is still playing.</small>") +
+      btn("back", "Back to trail", "gold") +
+      "</div></div>",
+    true,
+  );
+  drawMap(el("overview") as HTMLCanvasElement, g, id, true);
+  bind("back", close);
+}
+bind("map", atlas);
 bind("create", () => roomForm(false));
 bind("join", () => roomForm(true));
+function checkInvite() {
+  const key = new URLSearchParams(location.hash.slice(1))
+    .get("room")
+    ?.toUpperCase();
+  if (
+    !key ||
+    key.length !== 5 ||
+    ![...key].every((c) => alphabet.includes(c)) ||
+    link ||
+    el("home").hidden
+  )
+    return;
+  history.replaceState(null, "", location.pathname + location.search);
+  roomForm(true, key);
+}
+checkInvite();
+window.addEventListener("hashchange", checkInvite);
 window.addEventListener("keydown", (e) => {
+  if (e.code === "KeyM" && !e.repeat) atlas();
   if (e.code === "Escape") {
-    if (["pause", "guide", "prefs", "form", "error"].includes(page)) close();
+    if (["pause", "map", "guide", "prefs", "form", "error"].includes(page))
+      close();
     else if (!page && g.phase === "play") settings(true);
   }
 });
@@ -400,9 +535,11 @@ let before = performance.now(),
   stamp = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.12, (now - before) / 1000);
+  const dt = Math.max(0, Math.min(0.25, (now - before) / 1000));
   before = now;
   gamepad();
+  if (page === "map" && !local)
+    drawMap(el("overview") as HTMLCanvasElement, g, id, true);
   if (el("game").hidden || paused) return;
   if (local) {
     acc += dt;

@@ -1,8 +1,9 @@
+import { bossHome, camps, shrines, treasure, travel, wet } from "./land";
 // Coordinates are ground-plane units in the camera's right and forward basis.
 export const B = {
   step: 1 / 60,
   speed: 5.3,
-  radius: 11.4,
+
   dash: 1.2,
   seed: 4,
   mark: 3,
@@ -10,8 +11,19 @@ export const B = {
   revive: 2,
   reach: 8.5,
   angle: 0.68,
-  waves: [3, 4, 1],
 };
+export const rewards = [
+  [
+    ["Forked Light", "Sunbolts split toward two more targets."],
+    ["Wild Roots", "Each bloom marks another enemy."],
+    ["Spring Step", "Dash to leave a trail of marks."],
+  ],
+  [
+    ["Sunstone", "Fire five bolts per second instead of four."],
+    ["Dewheart", "Your blooms heal every standing ally for 7 HP."],
+    ["Windglass", "Dash twice as often. Seedburst recharges in 2 seconds."],
+  ],
+];
 export type V = { x: number; y: number };
 export type Input = {
   x: number;
@@ -56,6 +68,10 @@ export function player(id: number, name: string) {
     dy: 0,
     rev: 0,
     perk: 0,
+    charm: 0,
+    kills: 0,
+    blooms: 0,
+    healing: 0,
     walk: false,
     i: idle(),
   };
@@ -73,6 +89,9 @@ export type Enemy = V & {
   ax: number;
   ay: number;
   turn: number;
+  charge: number;
+  lastHit: number;
+  home: V;
 };
 export type Shot = V & {
   dx: number;
@@ -93,10 +112,13 @@ export type Effect = V & {
 export type Phase = "lobby" | "play" | "pick" | "win" | "lost";
 export type Game = {
   phase: Phase;
+  // Suggested destination, or the shrine being used during a choice.
   stage: number;
   time: number;
   wait: number;
-  wave: number;
+  visited: number[];
+  found: number[];
+  awakened: boolean;
   serial: number;
   blooms: number;
   team: number;
@@ -111,7 +133,9 @@ export function game(): Game {
     stage: 0,
     time: 0,
     wait: 0,
-    wave: 0,
+    visited: [],
+    found: [],
+    awakened: false,
     serial: 0,
     blooms: 0,
     team: 0,
@@ -139,10 +163,12 @@ export function effect(
 export function enemy(g: Game, type: number, x: number, y: number) {
   const hp =
     type === 2
-      ? Math.round(940 * (1 + 0.6 * (g.players.length - 1)))
-      : type === 1
-        ? 65
-        : 36;
+      ? Math.round(1340 * (1 + 0.6 * (g.players.length - 1)))
+      : type === 3
+        ? 82
+        : type === 1
+          ? 65
+          : 36;
   const e = {
     id: ++g.serial,
     x,
@@ -157,41 +183,15 @@ export function enemy(g: Game, type: number, x: number, y: number) {
     ax: 0,
     ay: 1,
     turn: 0,
+    charge: 0,
+    lastHit: 0,
+    home: { x, y },
   };
   g.enemies.push(e);
   return e;
 }
-export function rocks(stage: number) {
-  return stage === 1
-    ? [
-        [-5, -2],
-        [5, 2],
-        [-3, 5],
-        [3, -5],
-      ]
-    : stage === 0
-      ? [
-          [-6.5, 3],
-          [6.5, -3],
-        ]
-      : [];
-}
-export function move(p: V, x: number, y: number, stage: number, r = 0.43) {
-  p.x += x;
-  p.y += y;
-  for (const [cx, cy] of rocks(stage)) {
-    const d = len(p.x - cx, p.y - cy) || 0.001;
-    if (d < r + 0.8) {
-      p.x = cx + ((p.x - cx) * (r + 0.8)) / d;
-      p.y = cy + ((p.y - cy) * (r + 0.8)) / d;
-    }
-  }
-  const l = len(p.x, p.y),
-    max = B.radius - r;
-  if (l > max) {
-    p.x *= max / l;
-    p.y *= max / l;
-  }
+export function move(p: V, x: number, y: number, _stage: number, r = 0.43) {
+  travel(p, x, y, r);
 }
 export function input(p: Player, i: Partial<Input>) {
   const val = (v: unknown) =>
@@ -219,21 +219,64 @@ function hurt(p: Player, n: number) {
     p.safe = 0.65;
   }
 }
-function spawn(g: Game) {
-  g.wave++;
-  if (g.stage === 2) {
-    enemy(g, 2, 0, -3);
-    return;
-  }
-  const count = 3 + g.stage + g.wave + 2 * (g.players.length - 1);
-  for (let n = 0; n < count; n++) {
-    let a = (n / count) * Math.PI * 2 + g.wave * 1.87;
-    enemy(
-      g,
-      g.stage && n % 3 === 0 ? 1 : 0,
-      10 * Math.cos(a),
-      10 * Math.sin(a),
+function discover(g: Game) {
+  for (const p of g.players) {
+    if (!p.hp) continue;
+    // Awakening a shrine changes the party's powers, never its location.
+    const spot = shrines.findIndex(
+      (pt, i) => !(i ? p.charm : p.perk) && dist(p, pt) < 2.25,
     );
+    if (spot >= 0) {
+      g.stage = spot;
+      g.phase = "pick";
+      g.wait = 20;
+      for (const q of g.players) {
+        q.i = idle();
+        q.hp = Math.min(100, q.hp + 35);
+        q.rev = 0;
+        q.safe = 2;
+      }
+      return;
+    }
+    for (let j = 0; j < treasure.length; j++)
+      if (!g.found.includes(j) && dist(p, treasure[j]) < 1.6) {
+        g.found.push(j);
+        effect(g, p, "cache", 1.8, 1);
+        for (const q of g.players)
+          if (q.hp) {
+            q.hp = Math.min(100, q.hp + 25);
+            effect(g, q, "bloom", 0.58, 2);
+          }
+      }
+    for (let j = 0; j < camps.length; j++) {
+      const camp = camps[j];
+      if (g.visited.includes(j) || dist(p, camp) > 9) continue;
+      g.visited.push(j);
+      const n = 2 + (j % 3) + g.players.length - 1;
+      for (let k = 0; k < n; k++) {
+        const angle = (k * 2 * Math.PI) / n + j * 1.77;
+        const x = camp.x + Math.sin(angle) * 2,
+          y = camp.y + Math.cos(angle) * 2;
+        const kind =
+          j > 0 && k === 0 && j % 2 ? 3 : j > 1 && k % 3 === 0 ? 1 : 0;
+        enemy(g, kind, wet(x, y) ? camp.x : x, wet(x, y) ? camp.y : y);
+      }
+    }
+    if (!g.awakened && dist(bossHome, p) < 11.8) {
+      g.awakened = true;
+      enemy(g, 2, bossHome.x, bossHome.y);
+    }
+  }
+  // Put distant encounters to sleep to keep snapshots small.
+  for (const j of [...g.visited]) {
+    const camp = camps[j];
+    if (g.players.some((q) => dist(q, camp) < 32)) continue;
+    const active = g.enemies.filter(
+      (e) => dist(e.home, camp) < 2.1 && e.type !== 2,
+    );
+    if (!active.length) continue;
+    g.visited = g.visited.filter((i) => i !== j);
+    g.enemies = g.enemies.filter((e) => !active.includes(e));
   }
 }
 function mark(e: Enemy, id: number) {
@@ -263,7 +306,7 @@ function act(g: Game, p: Player, dt: number) {
   if (i.dash && !p.dash) {
     const d = i.x || i.y ? norm(i.x, i.y) : { x: i.ax, y: i.ay };
     p.rush = 0.16;
-    p.dash = B.dash;
+    p.dash = B.dash * (p.charm === 3 ? 0.5 : 1);
     p.safe = Math.max(p.safe, 0.32);
     p.dx = d.x;
     p.dy = d.y;
@@ -276,7 +319,7 @@ function act(g: Game, p: Player, dt: number) {
   } else move(p, i.x * dt * B.speed, i.y * dt * B.speed, g.stage);
   p.walk = !!(i.x || i.y);
   if (i.seed && !p.seed) {
-    p.seed = B.seed;
+    p.seed = B.seed * (p.charm === 3 ? 0.5 : 1);
     p.cd = 0.3;
     effect(g, p, "seed", 0.36, B.reach, i.ax, i.ay);
     for (const e of g.enemies) {
@@ -291,21 +334,32 @@ function act(g: Game, p: Player, dt: number) {
   i.seed = false;
   if (i.fire && !p.cd) {
     bolt(g, p, p.id, i.ax, i.ay);
-    p.cd = B.fire - 0.0001;
+    p.cd = (p.charm === 1 ? 0.2 : B.fire) - 0.0001;
   }
 }
 function hit(g: Game, s: Shot, e: Enemy) {
   const p = g.players.find((p) => p.id === s.owner);
-  e.hp -= s.split ? 9 : 14;
+  e.lastHit = s.owner;
+  e.hp -= (s.split ? 9 : 14) + g.found.length * 2;
   e.hit = 0.11;
   effect(g, e, "hit", 0.17, 0.58);
   if (e.mark) {
     g.blooms++;
+    if (p) p.blooms++;
+    if (p?.charm === 2)
+      for (const q of g.players) {
+        if (!q.hp || q.hp >= 100) continue;
+        const amount = Math.min(7, 100 - q.hp);
+        q.hp += amount;
+        p.healing += amount;
+        effect(g, q, "heal", 0.76, amount);
+      }
     if (e.by !== s.owner) g.team++;
     e.mark = 0;
     effect(g, e, "bloom", 0.45, 3.35);
     for (const o of g.enemies)
-      if (dist(o, e) < 3.35) {
+      if (o.hp > 0 && dist(o, e) < 3.35) {
+        o.lastHit = s.owner;
         o.hp -= 42;
         o.hit = 0.15;
       }
@@ -344,8 +398,36 @@ function ai(g: Game, e: Enemy, dt: number) {
   e.cd -= dt;
   e.mark = Math.max(0, e.mark - dt);
   e.hit = Math.max(0, e.hit - dt);
+  const leash = e.type === 2 ? 15 : 12;
+  if (l > leash || dist(e, e.home) > leash) {
+    const back = dir(e, e.home);
+    e.charge = 0;
+    if (dist(e, e.home) > 0.3)
+      move(e, back.x * dt * 3, back.y * dt * 3, g.stage);
+    return;
+  }
   let speed = 0;
-  if (e.type === 2) {
+  if (e.type === 3) {
+    // Face the target during pursuit, then lock direction for the whole charge.
+    if (e.charge > 0) {
+      e.charge = Math.max(0, e.charge - dt);
+      if (e.charge < 0.58) {
+        {
+          move(e, e.ax * dt * 15, e.ay * dt * 15, g.stage, 0.68);
+          for (const q of g.players) if (dist(e, q) < 1.28) hurt(q, 14);
+        }
+      }
+      return;
+    }
+    if (e.cd <= 0) {
+      e.ax = d.x;
+      e.ay = d.y;
+      e.charge = 1.58;
+      e.cd = 4.7;
+      return;
+    }
+    if (e.cd < 2.45 && l > 3) speed = 1.95;
+  } else if (e.type === 2) {
     if (e.cd <= 0) {
       if (e.turn++ % 2 === 0) {
         effect(g, e, "ring", 3, 19);
@@ -355,14 +437,20 @@ function ai(g: Game, e: Enemy, dt: number) {
         for (let k = 0; k < 6; k++)
           effect(
             g,
-            { x: 7 * Math.cos(k + g.time), y: 7 * Math.sin(k + g.time) },
+            {
+              x: e.x + 7 * Math.cos(k + g.time),
+              y: e.y + 7 * Math.sin(k + g.time),
+            },
             "fruit",
             1.6,
             2,
           );
-        if (e.hp < e.max * 0.5 && g.enemies.length < 6)
+        if (
+          e.hp < e.max * 0.5 &&
+          g.enemies.filter((o) => dist(e, o) < 12).length < 6
+        )
           for (let j = 0; j < 3; j++)
-            enemy(g, 0, Math.cos(j * 2) * 9, Math.sin(j * 2) * 9);
+            enemy(g, 0, e.x + Math.cos(j * 2) * 8, e.y + Math.sin(j * 2) * 8);
         e.cd = 3.7;
       }
     }
@@ -386,14 +474,6 @@ function ai(g: Game, e: Enemy, dt: number) {
   if (speed) {
     let vx = d.x,
       vy = d.y;
-    for (const [x, y] of rocks(g.stage)) {
-      const t = dir(e, { x, y });
-      if (len(x - e.x, y - e.y) < 1.85 && vx * t.x + vy * t.y > 0.55) {
-        const s = vx * t.y - vy * t.x > 0 ? 1 : -1;
-        vx = s * t.y;
-        vy = -s * t.x;
-      }
-    }
     move(e, vx * dt * speed, vy * dt * speed, g.stage);
   }
   if (e.type !== 2)
@@ -403,13 +483,28 @@ function ai(g: Game, e: Enemy, dt: number) {
         move(e, n.x * dt * 2, n.y * dt * 2, g.stage);
       }
 }
+export function rewardKey(g: Game) {
+  return g.stage === 0 ? "perk" : "charm";
+}
+export function choose(g: Game, p: Player, choice: number) {
+  if (g.phase !== "pick" || ![1, 2, 3].includes(choice)) return;
+  p[rewardKey(g)] = choice;
+}
 export function step(g: Game) {
   const dt = B.step;
   if (g.phase === "pick") {
-    g.wait -= dt;
-    if (g.wait <= 0 || g.players.every((p) => p.perk)) {
-      for (const p of g.players) p.perk ||= 1;
-      g.stage = 2;
+    const key = rewardKey(g);
+    if (g.players.length > 1) g.wait -= dt;
+    if (g.wait <= 0 || g.players.every((p) => p[key])) {
+      for (const p of g.players) {
+        p[key] ||= 1;
+        p.i = idle();
+      }
+      g.stage = g.players.some((p) => !p.perk)
+        ? 0
+        : g.players.some((p) => !p.charm)
+          ? 1
+          : 2;
       g.phase = "play";
       g.wait = 1.5;
     }
@@ -417,11 +512,9 @@ export function step(g: Game) {
   }
   if (g.phase !== "play") return;
   g.time += dt;
-  if (g.wait > 0) {
-    g.wait -= dt;
-    if (g.wait <= 0) spawn(g);
-  }
   for (const p of g.players) act(g, p, dt);
+  discover(g);
+  if (g.phase !== "play") return;
   const shots = g.shots;
   g.shots = [];
   for (const s of shots) {
@@ -431,11 +524,12 @@ export function step(g: Game) {
     const target = g.enemies.find(
       (e) =>
         e.hp > 0 &&
+        (e.type !== 2 || g.players.some((p) => p.hp && dist(p, e) < 14)) &&
         dist(s, e) < (e.type === 2 ? 1.75 : 0.78) &&
         (!s.split || s.life < 0.89),
     );
     if (target) hit(g, s, target);
-    else if (s.life > 0 && len(s.x, s.y) < 12.5) g.shots.push(s);
+    else if (s.life > 0) g.shots.push(s);
   }
   for (const f of g.fx) {
     f.t += dt;
@@ -453,6 +547,7 @@ export function step(g: Game) {
         if (
           f.kind === "lane" &&
           (p.x - f.x) * f.dx + (p.y - f.y) * f.dy > 0 &&
+          dist(p, f) < f.r &&
           Math.abs((p.x - f.x) * f.dy - (p.y - f.y) * f.dx) < 0.77
         )
           hurt(p, 12);
@@ -460,7 +555,12 @@ export function step(g: Game) {
     }
   }
   g.fx = g.fx.filter((f) => f.t < f.life);
-  for (const e of g.enemies) if (e.hp <= 0) effect(g, e, "poof", 0.32, 1);
+  for (const e of g.enemies)
+    if (e.hp <= 0) {
+      const killer = g.players.find((p) => p.id === e.lastHit);
+      if (killer) killer.kills++;
+      effect(g, e, "poof", 0.32, 1);
+    }
   const deadBoss = g.enemies.some((e) => e.type === 2 && e.hp <= 0);
   g.enemies = g.enemies.filter((e) => e.hp > 0);
   for (const e of g.enemies.slice()) ai(g, e, dt);
@@ -472,25 +572,5 @@ export function step(g: Game) {
     g.enemies = [];
     g.phase = "win";
     return;
-  }
-  if (g.wait <= 0 && !g.enemies.length) {
-    g.fx = [];
-    g.shots = [];
-    g.wait = 2;
-    if (g.wave >= B.waves[g.stage]) {
-      for (const p of g.players) {
-        p.hp = Math.min(100, (p.hp || 40) + 35);
-        p.x = player(p.id, "").x;
-        p.y = 3;
-        p.rev = 0;
-        p.i = idle();
-      }
-      g.wave = 0;
-      if (g.stage === 0) g.stage = 1;
-      else {
-        g.phase = "pick";
-        g.wait = 20;
-      }
-    } else for (const p of g.players) if (p.hp) p.hp = Math.min(100, p.hp + 10);
   }
 }

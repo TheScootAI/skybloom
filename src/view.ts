@@ -1,5 +1,7 @@
+import { drawMap } from "./map";
+import { place, shrines, treasure, bossHome, rivers, water } from "./land";
 import { World, Software } from "./world";
-import { type Game, type V, B, dist, rocks, move } from "./game";
+import { type Game, type V, B, dist, move } from "./game";
 import { el, mode, state, mouse, preview } from "./controls";
 let world: World | undefined, soft: Software | undefined;
 const screen = el("world") as HTMLCanvasElement;
@@ -11,6 +13,8 @@ export const rendererName = gl ? "Three.js · WebGL 2" : "Three.js · Software";
 const c = (el("fx") as HTMLCanvasElement).getContext("2d")!;
 const tilt = Math.sin((50 * Math.PI) / 180),
   tau = Math.PI * 2;
+let lastMap = -1,
+  lastHud = -1;
 let w = 0,
   h = 0,
   k = 1,
@@ -18,7 +22,7 @@ let w = 0,
 let center = { x: 0, y: 0 },
   stage = -1;
 const pos = new Map<number, V>();
-export const names = ["Orchard Clearing", "Windmill Terrace", "The Crownroot"];
+
 export function init() {
   if (!world && !soft) {
     if (gl) world = new World(screen);
@@ -26,6 +30,7 @@ export function init() {
   }
   w = 0;
   stage = -1;
+  lastHud = lastMap = -1;
   pos.clear();
 }
 function circle(
@@ -74,12 +79,14 @@ export function render(
     w = innerWidth;
     h = innerHeight;
     wasLow = low;
-    const dpr = Math.min(devicePixelRatio, 2);
+    const dpr = gl
+      ? Math.min(devicePixelRatio, low ? 1 : 2)
+      : Math.min(devicePixelRatio, (low ? 800 : 1160) / w, 1.35);
     c.canvas.width = w * dpr;
     c.canvas.height = h * dpr;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     world?.resize(w, h, low);
-    k = Math.min(w / 25, h / 15.7);
+    k = Math.min(w / 19.7, h / 12.8);
   }
   const smooth = 1 - Math.exp(-dt * 12);
   let draw = g;
@@ -104,9 +111,13 @@ export function render(
   }
   const me = draw.players.find((q) => q.id === id)!;
   const a = stage !== g.stage ? 1 : 1 - Math.exp(-dt * 6);
+  if (stage !== g.stage) {
+    el("game").dataset.stage = String(g.stage);
+    pos.clear();
+  }
   stage = g.stage;
-  center.x += (me.x * 0.52 + state.ax * 0.65 - center.x) * a;
-  center.y += (me.y * 0.61 + state.ay * 0.92 - center.y) * a;
+  center.x += (me.x + state.ax * 1.15 - center.x) * a;
+  center.y += (me.y - 1.08 + state.ay * 1.24 - center.y) * a;
   if (mouse) {
     const x = mouse.x - X(me),
       y = (mouse.y - Y(me)) / tilt,
@@ -120,13 +131,121 @@ export function render(
   c.clearRect(0, 0, w, h);
   if (world) world.draw(draw, center, w, h, k, t);
   else soft?.draw(c, draw, X({ x: 0, y: 0 }), Y({ x: 0, y: 0 }), k, t);
+  const goal = shrines[g.stage] ?? bossHome;
+  const mini = el("mini") as HTMLCanvasElement;
+  if (t - lastMap > 0.095) {
+    drawMap(mini, g, id, false);
+    lastMap = t;
+  }
+  // The motes stay anchored to woodland clearings as the camera moves.
+  for (
+    let i = Math.floor((me.x - 18) / 5);
+    i <= Math.ceil((me.x + 18) / 5);
+    i++
+  )
+    for (
+      let j = Math.floor((me.y - 12) / 5);
+      j <= Math.ceil((me.y + 12) / 5);
+      j++
+    ) {
+      const seed = i * 87 + j * 39;
+      const glow = Math.sin(t * 1.9 + seed);
+      if (glow < 0.2) continue;
+      const spark = {
+        x: i * 5 + 1.9 * Math.cos(seed + t * 0.44),
+        y: j * 5 + 2 * Math.sin(seed - t * 0.57),
+      };
+      const x = X(spark),
+        y = Y(spark);
+      circle(x, y, k * 0.19 * glow, me.y < -102 ? "#96ffff44" : "#ffed8d55");
+      circle(x, y, k * 0.068 * glow, me.y < -102 ? "#d4ffff" : "#fff9b4");
+    }
+  for (const river of rivers)
+    if (Math.abs(me.y - river.y) < 17) {
+      for (let n = 0; n < 40; n++) {
+        const x =
+          Math.floor(me.x / 20) * 20 - 25 + ((n * 17.69 + t * 1.1) % 64);
+        if (river.bridges.some((b) => Math.abs(x - b) < 2.54)) continue;
+        const f = { x, y: water(x, river.y) + Math.sin(3.7 * n) * 2.35 };
+        circle(
+          X(f),
+          Y(f),
+          k * (0.15 + 0.1 * Math.sin(3 * t + n)),
+          "#e4ffffa6",
+          "",
+          1,
+          0.16,
+        );
+      }
+    }
+  for (const pt of [...shrines, bossHome, ...treasure]) {
+    if (dist(me, pt) > 13) continue;
+    const done = treasure.includes(pt)
+      ? g.found.includes(treasure.indexOf(pt))
+      : pt === shrines[0]
+        ? me.perk
+        : me.charm;
+    if (done || pt === bossHome) continue;
+    const x = X(pt),
+      y = Y(pt);
+    const chest = treasure.includes(pt);
+    const radius = chest ? 0.95 : 2.06;
+    circle(x, y, k * radius, "#ffe9851f", "#fff7be", 1.8, tilt);
+    for (let j = 0; j < 12; j++) {
+      const a = t + (j * tau) / 12,
+        b = (t * 0.6 + j * 1.37) % 1;
+      circle(
+        x + Math.cos(a) * k * radius,
+        y + Math.sin(a) * k * radius * tilt - k * b * 1.8,
+        k * 0.063,
+        "#fff3a9",
+      );
+    }
+    if (dist(pt, me) < 8)
+      label(
+        x,
+        y - k * (chest ? 1.55 : 3.55),
+        chest ? "Star cache" : (pt as typeof bossHome).name,
+        "#fff2ad",
+      );
+  }
   for (let j = 0; j < (low ? 9 : 27); j++) {
     const x = ((j * 151 + t * 21) % (w + 40)) - 20 + Math.sin(j + t) * 15,
       y = ((j * 251 + t * 28) % (h + 45)) - 20;
     c.save();
     c.translate(x, y);
     c.rotate(j + t * 1.2);
-    circle(0, 0, 4.5, "#ffd1c7c4", "", 1, 0.47);
+    if (me.y < -103) {
+      c.shadowBlur = 9;
+      c.shadowColor = "#72ffef";
+      circle(0, 0, 2 + Math.sin(t * 3 + j), "#adfff0");
+    } else circle(0, 0, 4.5, "#ffd1c7c4", "", 1, 0.47);
+    c.restore();
+  }
+  for (const e of draw.enemies) {
+    if (e.type !== 3 || e.charge <= 0 || dist(e, me) > 20) continue;
+    const charging = e.charge <= 0.58;
+    const length = (charging ? e.charge : 0.58) * 15 * k;
+    c.save();
+    c.translate(X(e), Y(e));
+    c.scale(1, tilt);
+    c.rotate(Math.atan2(e.ay, e.ax));
+    c.beginPath();
+    c.rect(0, -k, length, k * 2);
+    c.clip();
+    c.fillStyle = charging ? "#ffb943ad" : "#d23e38a0";
+    c.fillRect(0, -k, length, k * 2);
+    c.strokeStyle = "#fff2c4ac";
+    c.lineWidth = 0.15 * k;
+    c.beginPath();
+    for (let j = -2; j < 12; j++) {
+      const x = (j + ((t * 2) % 1)) * k;
+      c.moveTo(x, -k);
+      c.lineTo(x + k, k);
+    }
+    c.stroke();
+    c.fillStyle = "#ffce66";
+    c.fillRect(0, -0.08 * k, length * Math.min(1, 1.58 - e.charge), 0.16 * k);
     c.restore();
   }
   for (const f of g.fx) {
@@ -135,7 +254,12 @@ export function render(
       a = f.t / f.life,
       r = f.r * k;
     c.save();
-    if (f.kind === "fruit") {
+    if (f.kind === "cache") {
+      label(x, y - k * (2 + a), "Star seed found · +2 bolt damage", "#ffea7f");
+    } else if (f.kind === "heal") {
+      c.globalAlpha = 1 - a * a;
+      label(x, y - k * (2 + 1.5 * a), "+" + f.r + " HP", "#baf494");
+    } else if (f.kind === "fruit") {
       circle(x, y, r, "#ea3b414a", "#ab2436", 2, tilt);
       circle(x, y, r * a, "#ff442375", "#fff6b8", 2, tilt);
       circle(x, y - (1 - a) * 140, k * 0.42, "#e63839", "#fff19c", 2);
@@ -247,14 +371,15 @@ export function render(
       label(xx, yy, q.name);
     }
   }
-  const boss = g.enemies.find((e) => e.type === 2);
-  el("objective").textContent =
-    names[g.stage] +
-    (boss
-      ? "   ·   " + Math.ceil((boss.hp / boss.max) * 100) + "%"
-      : g.stage < 2
-        ? "   ·   " + Math.max(1, g.wave) + " / " + B.waves[g.stage]
-        : "");
+  if (t - lastHud < 0.065) return;
+  lastHud = t;
+  const boss = g.enemies.find((e) => e.type === 2 && dist(e, p) < 15);
+  el("objective").textContent = boss
+    ? "Crownroot · " + Math.ceil((100 * boss.hp) / boss.max) + "%"
+    : place(p.y);
+  el("next").textContent = boss
+    ? ""
+    : goal.name + " · " + Math.ceil(dist(p, goal)) + " m";
   el("objective").style.background = boss
     ? "linear-gradient(90deg,#a93640 " +
       (100 * boss.hp) / boss.max +
@@ -269,25 +394,47 @@ export function render(
     .join(" · ");
   const cooldown = (name: string, n: number) =>
     n > 0 ? n.toFixed(1) + "s" : name;
-  el("seed").textContent = cooldown("Seed", p.seed);
-  el("dash").textContent = cooldown("Dash", p.dash);
+  if (mode === "touch")
+    for (const [key, time, max] of [
+      ["seed", p.seed, B.seed],
+      ["dash", p.dash, B.dash],
+    ] as const) {
+      const button = el(key);
+      const left = Math.min(1, time / (max * (p.charm === 3 ? 0.5 : 1)));
+      button.style.setProperty("--spent", left * 360 + "deg");
+      const text = time > 0 ? Math.max(0.1, time).toFixed(1) + "s" : "";
+      if (button.dataset.cooldown !== text) button.dataset.cooldown = text;
+    }
   const revive = g.players.some((q) => !q.hp && dist(q, p) < 2.5 && q !== p);
   el("revive").hidden = !revive;
+  el("game").classList.toggle("down", !p.hp);
   el("tip").textContent = !p.hp
     ? "Downed · Wait for a revive"
     : revive
       ? "Hold " +
         (mode === "touch" ? "Revive" : mode === "pad" ? "X" : "E") +
         " to revive"
-      : !g.blooms && g.time < 16
-        ? mode === "touch"
-          ? "Tap Seed, then aim with the right stick"
-          : mode === "pad"
-            ? "Left trigger to mark, right trigger to bloom"
-            : "Right click to mark, then left click to bloom"
-        : g.wait > 0 && !g.wave && g.stage
-          ? "Get ready"
-          : "";
+      : g.enemies.some(
+            (e) => e.type === 3 && e.charge > 0.58 && dist(e, p) < 10,
+          )
+        ? "Dodge the striped charge lane"
+        : boss && g.fx.some((f) => f.kind === "ring" && f.t < 0.85)
+          ? "Dash through the root ring"
+          : g.time < 7 && !g.visited.length
+            ? mode === "touch"
+              ? "Move up with the left stick"
+              : mode === "pad"
+                ? "Follow the trail with the left stick"
+                : "Press W to follow the trail"
+            : !g.blooms && g.time < 16
+              ? mode === "touch"
+                ? "Tap Seed, then push the right stick"
+                : mode === "pad"
+                  ? "Left trigger to mark, right trigger to bloom"
+                  : "Right click to mark, then left click to bloom"
+              : g.found.length === 0 && treasure.some((pt) => dist(pt, p) < 6)
+                ? "Walk to the chest to open it"
+                : "";
   el("keys").textContent =
     mode === "touch"
       ? ""

@@ -596,3 +596,162 @@ canvas {
   pointer-events: none;
   animation: fall 6s infinite linear;
 }
+#game[data-stage="1"] {
+  background:
+    radial-gradient(ellipse at 20% 10%, #fff9db, transparent 40%),
+    linear-gradient(#fab47d, #ffeca7 45%, #87ccdd);
+}
+#game[data-stage="2"] {
+  background:
+    radial-gradient(ellipse at 16% 8%, #785893, transparent 46%),
+    linear-gradient(#1d244b, #3d7996);
+}
+#game.large {
+  --pad: clamp(108px, 34dvh, 171px);
+}
+#game.down #touch {
+  visibility: hidden;
+}
+#touch #dash,
+#touch #seed {
+  --tint: #07546aee;
+  background: conic-gradient(#172133db var(--spent, 0deg), var(--tint) 0deg);
+  font-size: 14px;
+  place-content: center;
+  gap: 0;
+}
+#touch #seed {
+  --tint: #a34b39ef;
+  right: calc(var(--right) + var(--pad) * 0.97);
+  bottom: calc(var(--base) + var(--pad) * 0.85);
+}
+#touch button[data-cooldown]:not([data-cooldown=""]):after {
+  content: attr(data-cooldown);
+  font: 800 12px Nunito;
+  color: #ffe182;
+  line-height: 1;
+}
+#status,
+#tip,
+#objective,
+#keys {
+  pointer-events: none;
+}
+#recap {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  color: #ffefba;
+}
+.invite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.invite input {
+  width: 56%;
+}
+#dialog .invite .small {
+  font-size: 14px;
+  min-height: 36px;
+}
+@media (max-height: 450px) {
+  #dialog {
+    gap: 8px;
+    padding: 16px 18px;
+  }
+  #dialog button {
+    padding: 9px 12px;
+  }
+  #dialog .perks button {
+    min-height: 112px;
+  }
+  #dialog .perks span {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  #tip {
+    font-size: 12px;
+    max-width: 30%;
+  }
+  #status {
+    width: 144px;
+  }
+  #party {
+    font-size: 12px;
+  }
+  .touch #pause {
+    min-height: 42px;
+    min-width: 68px;
+  }
+}
+#next {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--top) + 43px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-size: 14px;
+  color: #fff8cd;
+  background: #07373cb3;
+  padding: 3px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+#next:empty {
+  display: none;
+}
+#map {
+  position: absolute;
+  right: var(--right);
+  top: calc(var(--top) + 51px);
+  padding: 0;
+  width: clamp(68px, 14vh, 118px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow:
+    0 2px 0 #764c22,
+    0 4px 12px #1b312781;
+  border: 3px solid #f5d083;
+}
+#map canvas {
+  display: block;
+  border-radius: 50%;
+}
+.atlas {
+  display: flex;
+  justify-content: center;
+  gap: 5%;
+  align-items: center;
+}
+.atlas > div {
+  display: grid;
+  justify-items: center;
+  gap: 15px;
+  width: 52%;
+}
+.atlas canvas {
+  position: relative;
+  height: min(66vh, 530px);
+  width: auto;
+  max-width: 47%;
+  border-radius: 14px;
+  border: 2px solid #d2c794;
+}
+@media (max-height: 570px) {
+  #next {
+    top: calc(var(--top) + 33px);
+    font-size: 12px;
+  }
+  .atlas > div {
+    gap: 8px;
+  }
+  .atlas canvas {
+    height: 75dvh;
+  }
+  #map {
+    top: calc(var(--top) + 49px);
+  }
+}

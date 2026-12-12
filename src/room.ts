@@ -1,5 +1,6 @@
 import {
   B,
+  choose,
   game,
   start,
   step,
@@ -86,7 +87,7 @@ export function dispatch(r: Room, a: Action, now: number) {
     a.perk &&
     [1, 2, 3].includes(a.perk)
   )
-    p.perk = a.perk;
+    choose(g, p, a.perk);
   if (p === g.players[0]) {
     if (a.op === "start" && ["lobby", "win", "lost"].includes(g.phase))
       start(g);
