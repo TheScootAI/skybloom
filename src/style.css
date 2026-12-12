@@ -775,3 +775,22 @@ canvas {
     min-height: 38px;
   }
 }
+
+.perks .rank {
+  display: block;
+  font: 800 12px Nunito;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.perks button.upgrade:not(.gold) {
+  background: linear-gradient(#7559a2, #443367);
+  border-color: #e6bdff;
+}
+.perks .upgrade:not(.gold) .rank {
+  color: #ffdf83;
+}
+@media (max-height: 450px) {
+  #dialog .perks span { margin-top: 6px; }
+  #dialog .perks .rank { margin-bottom: 5px; }
+}

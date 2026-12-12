@@ -145,7 +145,7 @@ for (const count of [1, 4])
           ),
         });
       }
-      step(g);
+      step(g, () => 0);
     }
     console.log({
       count,
@@ -158,7 +158,7 @@ for (const count of [1, 4])
     assert.equal(g.phase, "win");
     for (const p of g.players) assert.ok(slots.every((key) => p[key] === 1));
   });
-test("all nine combinations of blessings and charms persist across encounters", () => {
+test("all nine combinations of the first two card selections persist across encounters", () => {
   for (const perk of [1, 2, 3])
     for (const charm of [1, 2, 3]) {
       const g = fresh(),
@@ -199,7 +199,7 @@ test("dewheart heals living teammates without exceeding max health", () => {
   const g = fresh(3),
     [a, b, c] = g.players;
   a.hp = 90;
-  a.charm = 2;
+  a.ranks.dew = 1;
   b.hp = 97;
   c.hp = 0;
   const e = enemy(g, 2, a.x, a.y - 2);
@@ -217,12 +217,12 @@ test("dewheart heals living teammates without exceeding max health", () => {
 test("windglass halves ability timers and sunstone fires faster", () => {
   const g = fresh(),
     p = g.players[0];
-  p.charm = 3;
+  p.ranks.wind = 1;
   input(p, { dash: true, seed: true });
   step(g);
   assert.equal(p.dash, 0.6);
   assert.equal(p.seed, 2);
-  p.charm = 1;
+  p.ranks = { fire: 1 };
   ticks(g, 30);
   input(p, { fire: true });
   ticks(g, 13);
@@ -421,7 +421,7 @@ test("Long Vine reaches distant targets and Warmth heals the caster", () => {
   const g = fresh(),
     p = g.players[0],
     e = enemy(g, 1, 0, -7);
-  Object.assign(p, { briar: 1, ember: 3, hp: 70 });
+  Object.assign(p, { ranks: { vine: 1, warm: 1 }, hp: 70 });
   input(p, { seed: true });
   step(g);
   assert.ok(e.mark > 0);
@@ -431,7 +431,7 @@ test("Sunfire, Wildfire and Starfall stack on the third main shot", () => {
   const g = fresh(),
     p = g.players[0],
     e = enemy(g, 2, 0, 2);
-  Object.assign(p, { dawn: 1, ember: 1, star: 1, shotsFired: 2 });
+  Object.assign(p, { ranks: { sun: 1, wild: 1, star: 1 }, shotsFired: 2 });
   e.mark = 1;
   input(p, { fire: true });
   step(g);
@@ -442,7 +442,7 @@ test("Stardust marks on dash, Deep Roots reaches a second enemy and Rekindle res
     p = g.players[0],
     e = enemy(g, 2, 0, 2),
     other = enemy(g, 1, 4.5, 2);
-  Object.assign(p, { dawn: 2, ember: 2, star: 3, briar: 2 });
+  Object.assign(p, { ranks: { deep: 1, kindle: 1, dust: 1, slip: 1 } });
   input(p, { dash: true, fire: true });
   step(g);
   assert.equal(p.dash, 0);
@@ -454,7 +454,7 @@ test("Barkskin and Moon Ward reduce pollen damage, Evergreen doubles marks", () 
   const g = fresh(),
     p = g.players[0],
     e = enemy(g, 1, 0, -2);
-  Object.assign(p, { dawn: 3, star: 2, briar: 3 });
+  Object.assign(p, { ranks: { bark: 1, ward: 1, green: 1 } });
   effect(g, p, "dust", 0.01, 1);
   input(p, { seed: true });
   step(g);

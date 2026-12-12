@@ -1,3 +1,4 @@
+import { powers, keys } from "./powers";
 import { Soundscape } from "./audio";
 import { drawMap } from "./map";
 import { treasure, shrines, place } from "./land";
@@ -9,7 +10,6 @@ import {
   input,
   step,
   B,
-  rewards,
   rewardKey,
   slots,
   goalFor,
@@ -142,7 +142,7 @@ function error(msg: string) {
 function guide() {
   show(
     "guide",
-    '<h2>How to play</h2><p>Follow the golden trail north through Crownroot Hollow. Defeat Crownroot to open Glowveil Grove, then follow the golden trail to Vespera. Walk into the six glowing circles for upgrades. Explore side paths for eight star caches. Tap the minimap to see the whole valley.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
+    '<h2>How to play</h2><p>Follow the golden trail north through Crownroot Hollow. Defeat Crownroot to open Glowveil Grove, then follow the golden trail to Vespera. Each of six stops offers three random choices. Learn a power or raise one to level 2 or 3. Check Menu for your powers. Explore side paths for eight star caches. Tap the minimap to see the whole valley.</p><p id="controlHelp"></p><p>Mark a group with Seedburst. Hit a marked enemy with a Sunbolt to trigger a bloom. Allies can trigger it too.</p>' +
       btn("back", "Got it", "gold"),
     true,
   );
@@ -238,9 +238,9 @@ function settings(play = false) {
     });
   const current = g.players.find((p) => p.id === id);
   if (play && current && slots.some((key) => current[key]))
-    el("loadout").textContent = slots
-      .map((key, i) => rewards[i][current[key] - 1]?.[0])
-      .filter(Boolean)
+    el("loadout").textContent = keys
+      .filter((key) => current.ranks[key])
+      .map((key) => powers[key].name + " Lv. " + current.ranks[key])
       .join(" · ");
   if (play) bind("quit", home);
   bind("back", close);
@@ -398,7 +398,8 @@ function syncUI() {
     } else if (g.phase === "pick") {
       track.active(false);
       track.cue("shrine");
-      const perks = rewards[g.stage];
+      const me = g.players.find((p) => p.id === id)!;
+      const perks = me.offers.filter((key) => keys.includes(key));
       show(
         "pick",
         "<small>" +
@@ -414,7 +415,24 @@ function syncUI() {
           ][g.stage] +
           '</h2><p id="wait"></p><div class="perks">' +
           perks
-            .map((n, i) => btn("perk" + i, n[0] + "<span>" + n[1] + "</span>"))
+            .map((key, i) => {
+              const power = powers[key],
+                rank = Number(me.ranks[key] ?? 0);
+              const label = rank
+                ? "Level " + rank + " to " + (rank + 1)
+                : "New · Level 1";
+              return btn(
+                "perk" + i,
+                '<b class="rank">' +
+                  label +
+                  "</b>" +
+                  power.name +
+                  "<span>" +
+                  power.describe(power.values[rank]) +
+                  "</span>",
+                rank ? "upgrade" : "",
+              );
+            })
             .join("") +
           "</div>",
         true,
@@ -492,7 +510,7 @@ function syncUI() {
     const key = rewardKey(g);
     el("wait").textContent =
       g.players.length === 1
-        ? "Adds to your upgrades for the rest of this run."
+        ? "Pick one for this run. Powers reach level 3."
         : g.players.filter((p) => p[key]).length +
           " of " +
           g.players.length +

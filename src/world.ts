@@ -1,7 +1,7 @@
 import { installModels } from "./models";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { type Game, type V } from "./game";
+import { cooldownScale, type Game, type V } from "./game";
 import {
   scenery,
   bounds,
@@ -960,7 +960,7 @@ export class World {
       m.rotation.z = !p.hp ? 1.3 : p.walk ? Math.sin(t * 11) * 0.09 : 0;
       m.rotation.x = p.rush ? 0.51 : 0;
       if (m.geometry.name === "Guardian")
-        animateGuardian(m, t, p.walk, p.seed > (p.charm === 3 ? 1.7 : 3.7));
+        animateGuardian(m, t, p.walk, p.seed > 4 * cooldownScale(p) - 0.3);
       if (p.safe && Math.sin(t * 33) < -0.5) m.visible = false;
     }
     for (const e of g.enemies) {

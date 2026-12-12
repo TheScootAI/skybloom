@@ -1,3 +1,4 @@
+import { deal, value, type Ranks, type Power } from "./powers";
 import {
   queenHome,
   gateY,
@@ -25,41 +26,6 @@ export const B = {
   runTime: 0.58,
   runSpeed: 15,
 };
-export const rewards = [
-  [
-    ["Forked Light", "Sunbolts split toward two more targets."],
-    ["Wild Roots", "Each bloom marks another enemy."],
-    ["Spring Step", "Dash to leave a trail of marks."],
-  ],
-  [
-    ["Sunstone", "Fire five bolts per second instead of four."],
-    ["Dewheart", "Your blooms heal every standing ally for 7 HP."],
-    ["Windglass", "Dash twice as often. Seedburst recharges in 2 seconds."],
-  ],
-  [
-    ["Sunfire", "Each Sunbolt deals 5 extra damage."],
-    ["Deep Roots", "Blooms reach 5 meters instead of 3.35."],
-    ["Barkskin", "Take 3 less damage from every hit."],
-  ],
-  [
-    ["Long Vine", "Seedburst reaches 12 meters."],
-    ["Slipstream", "Stay invulnerable for 0.6 seconds when you dash."],
-    ["Evergreen", "Seedburst marks last twice as long."],
-  ],
-  [
-    ["Wildfire", "Blooms deal 32 extra damage."],
-    ["Rekindle", "Trigger a bloom to recharge Dash."],
-    ["Warmth", "Recover 5 HP whenever you cast Seedburst."],
-  ],
-  [
-    ["Starfall", "Every third main bolt deals 24 extra damage."],
-    ["Moon Ward", "Stay invulnerable for 1.25 seconds after taking damage."],
-    [
-      "Stardust",
-      "Dash to mark enemies within 4 meters of your starting point.",
-    ],
-  ],
-];
 export const slots = [
   "perk",
   "charm",
@@ -111,6 +77,8 @@ export function player(id: number, name: string) {
     dx: 0,
     dy: 0,
     rev: 0,
+    ranks: {} as Ranks,
+    offers: [] as Power[],
     perk: 0,
     charm: 0,
     dawn: 0,
@@ -273,11 +241,11 @@ export function input(p: Player, i: Partial<Input>) {
 }
 function hurt(p: Player, n: number) {
   if (p.safe <= 0 && p.hp > 0) {
-    p.hp = Math.max(0, p.hp - Math.max(1, n - (p.dawn === 3 ? 3 : 0)));
-    p.safe = p.star === 2 ? 1.25 : 0.65;
+    p.hp = Math.max(0, p.hp - Math.max(1, n - value(p, "bark")));
+    p.safe = value(p, "ward") || 0.65;
   }
 }
-function discover(g: Game) {
+function discover(g: Game, random: () => number) {
   for (const p of g.players) {
     if (!p.hp) continue;
     // Awakening a shrine changes the party's powers, never its location.
@@ -289,6 +257,7 @@ function discover(g: Game) {
       g.phase = "pick";
       g.wait = 20;
       for (const q of g.players) {
+        q.offers = deal(q.ranks, random);
         q.i = idle();
         q.hp = Math.min(100, q.hp + 35);
         q.rev = 0;
@@ -385,27 +354,29 @@ function act(g: Game, p: Player, dt: number) {
   if (i.dash && !p.dash) {
     const d = i.x || i.y ? norm(i.x, i.y) : { x: i.ax, y: i.ay };
     p.rush = 0.16;
-    p.dash = B.dash * (p.charm === 3 ? 0.5 : 1);
-    p.safe = Math.max(p.safe, p.briar === 2 ? 0.6 : 0.32);
+    p.dash = B.dash * cooldownScale(p);
+    p.safe = Math.max(p.safe, value(p, "slip") || 0.32);
     p.dx = d.x;
     p.dy = d.y;
     effect(g, p, "dash", 0.28, 1);
-    if (p.star === 3) {
-      effect(g, p, "bloom", 0.35, 4);
-      for (const e of g.enemies) if (dist(p, e) < 4) mark(e, p.id);
+    const radius = value(p, "dust");
+    if (radius) {
+      effect(g, p, "bloom", 0.35, radius);
+      for (const e of g.enemies) if (dist(p, e) < radius) mark(e, p.id);
     }
   }
   i.dash = false;
   if (p.rush) {
     move(p, p.dx * 18 * dt, p.dy * 18 * dt, g.stage);
-    if (p.rush <= dt && p.perk === 3) effect(g, p, "patch", 2.4, 2, p.id);
-  } else move(p, i.x * dt * B.speed, i.y * dt * B.speed, g.stage);
+    if (p.rush <= dt && p.ranks.patch)
+      effect(g, p, "patch", 2.4, value(p, "patch"), p.id);
+  } else move(p, i.x * dt * runSpeed(p), i.y * dt * runSpeed(p), g.stage);
   p.walk = !!(i.x || i.y);
   if (i.seed && !p.seed) {
-    p.seed = B.seed * (p.charm === 3 ? 0.5 : 1);
+    p.seed = B.seed * cooldownScale(p);
     p.cd = 0.3;
-    if (p.ember === 3 && p.hp < 100) {
-      const amount = Math.min(5, 100 - p.hp);
+    if (p.ranks.warm && p.hp < 100) {
+      const amount = Math.min(value(p, "warm"), 100 - p.hp);
       p.hp += amount;
       p.healing += amount;
       effect(g, p, "heal", 0.76, amount);
@@ -419,7 +390,7 @@ function act(g: Game, p: Player, dt: number) {
         (u.x * i.ax + u.y * i.ay > Math.cos(B.angle) || dist(e, p) < 1.35)
       ) {
         mark(e, p.id);
-        if (p.briar === 3) e.mark *= 2;
+        e.mark = value(p, "green") || B.mark;
       }
     }
   }
@@ -427,8 +398,8 @@ function act(g: Game, p: Player, dt: number) {
   if (i.fire && !p.cd) {
     p.shotsFired++;
     const shot = bolt(g, p, p.id, i.ax, i.ay);
-    if (p.star === 1 && p.shotsFired % 3 === 0) shot.bonus = 24;
-    p.cd = (p.charm === 1 ? 0.2 : B.fire) - 0.0001;
+    if (p.ranks.star && p.shotsFired % 3 === 0) shot.bonus = value(p, "star");
+    p.cd = (value(p, "fire") / 60 || B.fire) - 0.0001;
   }
 }
 function hit(g: Game, s: Shot, e: Enemy) {
@@ -437,45 +408,49 @@ function hit(g: Game, s: Shot, e: Enemy) {
   e.hp -=
     (s.split ? 9 : 14) +
     g.found.length * 2 +
-    (p?.dawn === 1 ? 5 : 0) +
+    value(p, "sun") +
+    (p && p.hp < 50 ? value(p, "surge") : 0) +
+    (e.mark ? value(p, "thorn") : 0) +
     (s.bonus ?? 0);
   e.hit = 0.11;
   effect(g, e, "hit", 0.17, 0.58);
   if (e.mark) {
     g.blooms++;
     if (p) p.blooms++;
-    if (p?.charm === 2)
+    if (p?.ranks.dew)
       for (const q of g.players) {
         if (!q.hp || q.hp >= 100) continue;
-        const amount = Math.min(7, 100 - q.hp);
+        const amount = Math.min(value(p, "dew"), 100 - q.hp);
         q.hp += amount;
         p.healing += amount;
         effect(g, q, "heal", 0.76, amount);
       }
     if (e.by !== s.owner) g.team++;
     e.mark = 0;
-    if (p?.ember === 2) p.dash = 0;
-    const radius = p?.dawn === 2 ? 5 : 3.35;
+    if (p?.ranks.kindle) {
+      p.dash = 0;
+      p.seed = Math.max(0, p.seed - value(p, "kindle"));
+    }
+    const radius = value(p, "deep") || 3.35;
     effect(g, e, "bloom", 0.45, radius);
     for (const o of g.enemies)
       if (o.hp > 0 && dist(o, e) < radius) {
         o.lastHit = s.owner;
-        o.hp -= p?.ember === 1 ? 74 : 42;
+        o.hp -= 42 + value(p, "wild");
         o.hit = 0.15;
       }
-    if (p?.perk === 2) {
-      const o = nearest(
-        e,
-        g.enemies.filter((o) => o !== e && !o.mark && o.hp > 0),
-      );
-      if (o) mark(o, p.id);
+    if (p?.ranks.roots) {
+      const next = g.enemies
+        .filter((o) => o !== e && !o.mark && o.hp > 0 && dist(o, e) < 10)
+        .sort((a, b) => dist(a, e) - dist(b, e));
+      for (const o of next.slice(0, value(p, "roots"))) mark(o, p.id);
     }
   }
-  if (!s.split && p?.perk === 1) {
+  if (!s.split && p?.ranks.fork) {
     const list = g.enemies
       .filter((o) => o !== e && o.hp > 0)
       .sort((a, b) => dist(a, e) - dist(b, e));
-    for (const o of list.slice(0, 2)) {
+    for (const o of list.slice(0, value(p, "fork"))) {
       const d = dir(e, o);
       bolt(g, e, p.id, d.x, d.y, true);
     }
@@ -615,6 +590,14 @@ function ai(g: Game, e: Enemy, dt: number) {
   }
   e.ax = d.x;
   e.ay = d.y;
+  if (speed && e.mark)
+    speed *=
+      1 -
+      value(
+        g.players.find((q) => q.id === e.by),
+        "frost",
+      ) /
+        100;
   if (speed) {
     let vx = d.x,
       vy = d.y;
@@ -630,7 +613,9 @@ function ai(g: Game, e: Enemy, dt: number) {
 export function rewardKey(g: Game) {
   return slots[g.stage];
 }
-export const seedReach = (p: Player) => (p.briar === 1 ? 12 : B.reach);
+export const seedReach = (p: Player) => value(p, "vine") || B.reach;
+export const cooldownScale = (p: Player) => 1 - value(p, "wind") / 100;
+export const runSpeed = (p: Player) => B.speed * (1 + value(p, "stride") / 100);
 export function goalFor(g: Game, p: Player) {
   if (!g.cleared)
     return g.awakened
@@ -646,7 +631,7 @@ export function choose(g: Game, p: Player, choice: number) {
   if (g.phase !== "pick" || ![1, 2, 3].includes(choice)) return;
   p[rewardKey(g)] = choice;
 }
-export function step(g: Game) {
+export function step(g: Game, random = Math.random) {
   const dt = B.step;
   if (g.phase === "pick") {
     const key = rewardKey(g);
@@ -654,6 +639,10 @@ export function step(g: Game) {
     if (g.wait <= 0 || g.players.every((p) => p[key])) {
       for (const p of g.players) {
         p[key] ||= 1;
+        const selected = p.offers[p[key] - 1];
+        if (selected)
+          p.ranks[selected] = Math.min(3, (p.ranks[selected] ?? 0) + 1);
+        p.offers = [];
         p.i = idle();
       }
       g.stage = g.players.some((p) => !p.perk)
@@ -686,7 +675,7 @@ export function step(g: Game) {
     act(g, p, dt);
     if (!g.cleared) p.y = Math.max(p.y, gateY + 0.6);
   }
-  discover(g);
+  discover(g, random);
   if (g.phase !== "play") return;
   const shots = g.shots;
   g.shots = [];
@@ -737,7 +726,16 @@ export function step(g: Game) {
   for (const e of g.enemies)
     if (e.hp <= 0) {
       const killer = g.players.find((p) => p.id === e.lastHit);
-      if (killer) killer.kills++;
+      if (killer) {
+        killer.kills++;
+        killer.seed = Math.max(0, killer.seed - value(killer, "echo"));
+        const amount = Math.min(100 - killer.hp, value(killer, "harvest"));
+        if (killer.hp && amount) {
+          killer.hp += amount;
+          killer.healing += amount;
+          effect(g, killer, "heal", 0.76, amount);
+        }
+      }
       effect(g, e, "poof", 0.32, 1);
     }
   const deadBoss = g.enemies.find((e) => isBoss(e.type) && e.hp <= 0);

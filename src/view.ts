@@ -13,6 +13,8 @@ import {
 import { World, Software } from "./world";
 import {
   goalFor,
+  runSpeed,
+  cooldownScale,
   slots,
   seedReach,
   isBoss,
@@ -115,7 +117,12 @@ export function render(
       const key = 100 * ("i" in o ? 1 : 2) + o.id,
         prev = pos.get(key) ?? { x: o.x, y: o.y };
       if (me && p.hp) {
-        move(prev, state.x * dt * B.speed, state.y * dt * B.speed, g.stage);
+        move(
+          prev,
+          state.x * dt * runSpeed(p),
+          state.y * dt * runSpeed(p),
+          g.stage,
+        );
       }
       const m = dist(prev, o) > 3 ? 1 : me ? smooth * 0.38 : smooth;
       prev.x += (o.x - prev.x) * m;
@@ -609,7 +616,7 @@ export function render(
       ["dash", p.dash, B.dash],
     ] as const) {
       const button = el(key);
-      const left = Math.min(1, time / (max * (p.charm === 3 ? 0.5 : 1)));
+      const left = Math.min(1, time / (max * cooldownScale(p)));
       button.style.setProperty("--spent", left * 360 + "deg");
       const text = time > 0 ? Math.max(0.1, time).toFixed(1) + "s" : "";
       if (button.dataset.cooldown !== text) button.dataset.cooldown = text;
